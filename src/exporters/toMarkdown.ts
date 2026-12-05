@@ -1,4 +1,5 @@
 import type { Item, Resume, Section } from "../store/schema";
+import { iconLinksToText } from "../utils/icons";
 
 function visible<T extends { hidden?: boolean }>(arr: T[]): T[] {
   return arr.filter((x) => !x.hidden);
@@ -67,5 +68,6 @@ export function resumeToMarkdown(r: Resume): string {
   for (const s of visible(r.sections)) {
     parts.push(renderSection(s), "");
   }
-  return parts.join("\n").trimEnd() + "\n";
+  // Icon-only links (`[:github:](u)`) have no icon to draw here: spell them out.
+  return iconLinksToText(parts.join("\n").trimEnd()) + "\n";
 }

@@ -30,6 +30,8 @@ import { useResumeStore, useCurrentResume } from "../../store/resumeStore";
 import type { HeaderField } from "../../store/schema";
 import { useUiStore } from "../../store/uiStore";
 import { isPhoneField } from "../../utils/contact";
+import { brandForUrl } from "../../utils/icons";
+import { BrandIcon } from "../BrandIcons";
 import { AutoTextarea } from "../AutoTextarea";
 import { ROW_DRAG_OPTIONS } from "../dndSensors";
 import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui";
@@ -37,6 +39,8 @@ import { HideToggle } from "./HideToggle";
 
 /** A hint icon for the kind of contact detail, guessed from its text and link. */
 function FieldIcon({ field }: { field: HeaderField }) {
+  const brand = brandForUrl(field.url);
+  if (brand) return <BrandIcon name={brand} />;
   const url = field.url?.toLowerCase() ?? "";
   if (url.startsWith("mailto:") || field.label.includes("@")) return <Mail />;
   if (isPhoneField(field.label, field.url)) return <Phone />;

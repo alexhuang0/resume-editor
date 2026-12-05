@@ -166,3 +166,40 @@ describe("renderInline — HTML-significant characters stay literal (R5.4)", () 
     expect(markup).not.toContain("<script>");
   });
 });
+
+describe("renderInline — icon-only links", () => {
+  it("renders [:link:](url) as a link whose only content is an icon", () => {
+    const markup = html(renderInline("Repo [:link:](https://example.com/r)"));
+    expect(markup).toContain('href="https://example.com/r"');
+    expect(markup).toContain('data-icon="link"');
+    expect(markup).toContain('aria-label="Link"');
+    expect(markup).toContain('class="r-icon-link"');
+    // The token text never reaches the page.
+    expect(markup).not.toContain(":link:");
+    expect(markup).toContain("Repo ");
+  });
+
+  it("renders the GitHub and LinkedIn marks", () => {
+    expect(html(renderInline("[:github:](https://github.com/me/x)"))).toContain('data-icon="github"');
+    expect(html(renderInline("[:linkedin:](https://linkedin.com/in/me)"))).toContain('data-icon="linkedin"');
+  });
+
+  it("works inside bold text and next to other formatting", () => {
+    const markup = html(renderInline("**Gitlytics** [:github:](https://github.com/me/g) *Python*"));
+    expect(markup).toContain("<strong>Gitlytics</strong>");
+    expect(markup).toContain('data-icon="github"');
+    expect(markup).toContain("<em>Python</em>");
+  });
+
+  it("leaves ordinary links, unknown tokens and escaped brackets as they were", () => {
+    expect(html(renderInline("[GitHub](https://github.com/me)"))).toContain(">GitHub</a>");
+    expect(html(renderInline("[:nope:](https://x.io)"))).toContain(">:nope:</a>");
+    const escaped = html(renderInline("\\[:link:](https://x.io)"));
+    expect(escaped).not.toContain("data-icon");
+    expect(escaped).toContain("[:link:](https://x.io)");
+  });
+
+  it("does not turn the word GitHub in prose into an icon", () => {
+    expect(html(renderInline("Implemented GitHub OAuth"))).toBe("Implemented GitHub OAuth");
+  });
+});

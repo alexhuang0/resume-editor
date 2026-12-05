@@ -1,8 +1,11 @@
 import React from "react";
+import { BrandIcon } from "../components/BrandIcons";
+import { iconToken } from "./icons";
 
 // Parses markdown inline syntax in left-to-right priority order:
 //   \\* \\! \\[ \\\\  →  literal * ! [ \\ (escape only these; a \\ before any other char stays literal)
 //   [text](url)  →  <a href={url}>
+//   [:link:](url) / [:github:](url) / [:linkedin:](url)  →  icon-only link
 //   **text**     →  <strong>
 //   *text*       →  <em>
 //   !!text!!     →  <span class="r-unbold"> (normal-weight / unbold)
@@ -44,10 +47,19 @@ export function renderInline(text: string): React.ReactNode {
       nodes.push(m[2]);
     } else if (m[0][0] === "[") {
       const href = /^https?:\/\/|^mailto:|^\/\//.test(m[4]) ? m[4] : `https://${m[4]}`;
+      const icon = iconToken(m[3]);
       nodes.push(
-        <a key={i++} href={href} target="_blank" rel="noopener noreferrer">
-          {unescapeInline(m[3])}
-        </a>
+        icon ? (
+          // Icon-only link: `[:link:](url)`. No visible text by design; the
+          // label is the accessible name.
+          <a key={i++} href={href} target="_blank" rel="noopener noreferrer" aria-label={icon.label} className="r-icon-link">
+            <BrandIcon name={icon.icon} className="r-inline-icon" />
+          </a>
+        ) : (
+          <a key={i++} href={href} target="_blank" rel="noopener noreferrer">
+            {unescapeInline(m[3])}
+          </a>
+        )
       );
     } else if (m[0][0] === "!") {
       nodes.push(

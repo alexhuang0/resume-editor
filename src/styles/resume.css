@@ -76,11 +76,11 @@
 /* Header */
 .r-header {
   text-align: center;
-  margin-bottom: 8pt;
+  margin-bottom: 5pt;
 }
 
 .r-name {
-  font-size: 22pt;
+  font-size: 30pt;
   font-weight: bold;
   letter-spacing: 0.03em;
   margin: 0 0 2pt 0;
@@ -100,9 +100,11 @@
   white-space: nowrap;
 }
 
-.r-contact a {
+/* `.page` prefix: the generic `.page a` underline further down has equal
+   specificity and comes later, so without it that rule would win. */
+.page .r-contact a {
   color: #000;
-  text-decoration: underline;
+  text-decoration: none;
 }
 
 .r-sep {
@@ -117,6 +119,18 @@
   margin-right: 0.25em;
   vertical-align: -0.1em;
   stroke-width: 2.25;
+}
+
+/* Icon-only links, e.g. [:github:](url) next to a project. Sized in em so the
+   glyph tracks the surrounding text; no underline, since there is no text to
+   underline. The icon carries no text, so ATS parsers see nothing from it. */
+.r-inline-icon {
+  width: 0.95em;
+  height: 0.95em;
+  vertical-align: -0.12em;
+}
+.page a.r-icon-link {
+  text-decoration: none;
 }
 
 /* Sections */

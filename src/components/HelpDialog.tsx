@@ -6,6 +6,8 @@ const FORMATTING: { syntax: string; sample: string; note?: string }[] = [
   { syntax: "**bold**", sample: "**bold**" },
   { syntax: "*italic*", sample: "*italic*" },
   { syntax: "[text](https://url)", sample: "[link](https://example.com)", note: "Bare domains get https://" },
+  { syntax: "[:link:](https://url)", sample: "Project [:link:](https://example.com)", note: "Icon-only link" },
+  { syntax: "[:github:](https://url)", sample: "Project [:github:](https://github.com/you)", note: "GitHub logo; also :linkedin:" },
   { syntax: "!!text!!", sample: "**Heading !!unbolded!!**", note: "Normal weight inside bold text" },
   { syntax: "\\*  \\!  \\[  \\\\", sample: "**A\\* search**", note: "Literal character, not formatting" },
 ];

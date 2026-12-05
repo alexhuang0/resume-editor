@@ -119,12 +119,15 @@ All text fields (bullet text, heading, subheading, location, dateRange, skill ro
 | Syntax | Output |
 |---|---|
 | `[text](url)` | `<a>` — bare domains auto-promoted to `https://` |
+| `[:link:](url)`, `[:github:](url)`, `[:linkedin:](url)` | icon-only `<a>` (reserved link text, `utils/icons.ts`); the Markdown export spells them out as `[Link](url)` etc. |
 | `**text**` | `<strong>` |
 | `*text*` | `<em>` |
 
 The syntax is stored as-is in the existing `string` fields — **no schema changes**. This makes Claude.ai round-trips natural since it natively outputs markdown. ATS-safe: only standard semantic HTML elements are used; text content is always extractable by parsers.
 
-`toMarkdown.ts` requires no changes — inline markdown in bullet text is already valid markdown output.
+Header contact fields get a GitHub/LinkedIn logo by the link's **host** (`brandForUrl` in `src/utils/icons.ts`), never by matching the word in text, so a bullet that says "GitHub OAuth" is untouched. The logos are inline SVGs (`components/BrandIcons.tsx`, Simple Icons, CC0) because lucide no longer ships brand marks. They are decorative (`aria-hidden`, no text), so the label text stays real text for ATS.
+
+`toMarkdown.ts` passes inline markdown through, except icon-only links, which `iconLinksToText` rewrites to readable links.
 
 ### Preview = print
 

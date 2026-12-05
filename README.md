@@ -21,8 +21,13 @@ Every text box (name, contact fields, headings, subheadings, locations, dates, b
 | `*Dean's List*` | *Dean's List* | Italic |
 | `[GitHub](https://github.com/you)` | [GitHub](https://github.com/you) | Link. A bare domain like `[Site](you.dev)` gets `https://` added |
 | `[Email me](mailto:you@x.com)` | [Email me](mailto:you@x.com) | Email link |
+| `[:link:](https://…)` | a link icon, no text | Icon-only link, e.g. beside a project name. `[:github:](…)` and `[:linkedin:](…)` give the logos |
 | `!!Remote!!` | Remote, in normal weight | Unbold. Use it inside text that's bold by default, such as an item heading |
 | `\*` `\!` `\[` `\\` | `*` `!` `[` `\` | Escape a character so it isn't read as formatting |
+
+**Icons.** In the header, a contact field gets the GitHub or LinkedIn logo automatically when its link points at `github.com` or `linkedin.com`, whatever the label says. Set the label to `GitHub` and the URL to your profile, and you get the logo followed by the word. Phone numbers get a phone icon the same way. The word "GitHub" in a bullet is never turned into an icon.
+
+Icon-only links (`[:link:](url)`) draw no text, so the address doesn't appear on a printed copy or in ATS text extraction; it is only a clickable area in the PDF. The Markdown export spells them out as `[Link](url)` / `[GitHub](url)`.
 
 Escaping matters when the text itself contains a marker. `**A* search**` breaks because the inner `*` ends the bold early. Write `**A\* search**` instead.
 

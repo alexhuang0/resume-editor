@@ -4,6 +4,8 @@ import type { Item, Resume, Section } from "../../store/schema";
 import { useUiStore } from "../../store/uiStore";
 import { renderInline } from "../../utils/inlineMarkdown";
 import { isPhoneField } from "../../utils/contact";
+import { brandForUrl } from "../../utils/icons";
+import { BrandIcon } from "../BrandIcons";
 import {
   PAGE_V_PADDING_PX,
   PAGE_WIDTH_PX,
@@ -111,13 +113,20 @@ function ResumePage({ resume, pageRef }: Props & { pageRef?: Ref<HTMLElement> })
     .filter((f) => !f.hidden)
     .map((f) => {
       const text = f.url ? <a href={f.url}>{f.label || f.url}</a> : <span>{f.label}</span>;
+      // The brand comes from the link's host, not the label, so any label works
+      // ("GitHub", "github.com/jake", ...). The icon is decorative only: the
+      // label text stays, so ATS parsers and PDF text extraction still see it.
+      const brand = brandForUrl(f.url);
+      const icon = brand ? (
+        <BrandIcon name={brand} className="r-contact-icon" />
+      ) : isPhoneField(f.label, f.url) ? (
+        <Phone className="r-contact-icon" aria-hidden="true" focusable="false" />
+      ) : null;
       return {
         key: f.id,
-        node: isPhoneField(f.label, f.url) ? (
+        node: icon ? (
           <>
-            {/* Decorative only: aria-hidden and text-free, so ATS parsers and
-                PDF text extraction still see just the number. */}
-            <Phone className="r-contact-icon" aria-hidden="true" focusable="false" />
+            {icon}
             {text}
           </>
         ) : (

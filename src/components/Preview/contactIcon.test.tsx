@@ -49,3 +49,35 @@ describe("contact line phone icon", () => {
     expect(html.indexOf("r-contact-icon")).toBeLessThan(html.indexOf("123-456-7890"));
   });
 });
+
+describe("contact line brand icons", () => {
+  const render = (fields: Resume["header"]["fields"]) =>
+    renderToStaticMarkup(<ResumePreview resume={resumeWith(fields)} />);
+
+  it("puts the GitHub and LinkedIn marks before their labels, chosen by link host", () => {
+    const html = render([
+      { id: "a", label: "GitHub", url: "https://github.com/jake" },
+      { id: "b", label: "LinkedIn", url: "https://linkedin.com/in/jake" },
+    ]);
+    expect(html).toContain('data-icon="github"');
+    expect(html).toContain('data-icon="linkedin"');
+    expect(html.indexOf('data-icon="github"')).toBeLessThan(html.indexOf(">GitHub<"));
+    expect(html.indexOf('data-icon="linkedin"')).toBeLessThan(html.indexOf(">LinkedIn<"));
+    // Decorative only, and the label text is still real text.
+    expect(html.match(/aria-hidden="true"/g)!.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("picks the logo whatever the label says", () => {
+    expect(render([{ id: "a", label: "github.com/jake", url: "https://github.com/jake" }])).toContain(
+      'data-icon="github"'
+    );
+  });
+
+  it("adds no icon to other links, or to a label that only mentions GitHub", () => {
+    const html = render([
+      { id: "a", label: "My GitHub", url: "https://example.com/me" },
+      { id: "b", label: "GitHub" },
+    ]);
+    expect(html).not.toContain("data-icon");
+  });
+});
