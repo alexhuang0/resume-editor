@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import { useUiStore } from "../store/uiStore";
 
 export function Toasts() {
@@ -5,13 +6,14 @@ export function Toasts() {
   const dismiss = useUiStore((s) => s.dismissToast);
   if (toasts.length === 0) return null;
   return (
-    <div className="toasts">
+    <div className="toasts" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className="toast">
-          <span>{t.message}</span>
+          <span className="toast-message">{t.message}</span>
           {t.undo && (
             <button
-              className="undo"
+              type="button"
+              className="toast-action"
               onClick={() => {
                 t.undo?.();
                 dismiss(t.id);
@@ -21,12 +23,13 @@ export function Toasts() {
             </button>
           )}
           <button
-            className="undo"
-            style={{ color: "#a1a1aa" }}
+            type="button"
+            className="toast-close"
             onClick={() => dismiss(t.id)}
+            aria-label="Dismiss"
             title="Dismiss"
           >
-            ✕
+            <X />
           </button>
         </div>
       ))}

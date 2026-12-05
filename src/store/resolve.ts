@@ -166,6 +166,21 @@ export function bakeOverlayKeepingContent(item: Item, entry: BankItem): Item {
 }
 
 /**
+ * The ids a variant should keep hidden when a detached item goes back to being
+ * linked (resync, push). Hiding is a per-variant choice, so it travels as the
+ * overlay (`hiddenBulletIds`) and never as a flag on the bank's own bullets.
+ *
+ * Returns, in the entry's order, the ids of bullets that are `hidden` on the
+ * item AND exist in `entry`. A bullet the bank already hides everywhere needs
+ * no overlay entry, so it is skipped. Pure; nothing is mutated.
+ */
+export function variantHiddenIds(item: Item, entry: BankItem): string[] {
+  const hiddenLocally = new Set(item.bullets.filter((b) => b.hidden === true).map((b) => b.id));
+  if (hiddenLocally.size === 0) return [];
+  return entry.bullets.filter((b) => !b.hidden && hiddenLocally.has(b.id)).map((b) => b.id);
+}
+
+/**
  * The bullets of `entry` that a linked item's overlay hides (`hiddenBulletIds`),
  * in the entry's order, as copies. `resolveItem` filters these out entirely, so
  * this is how the editor can list them for un-hiding (design §4.3, Req 8.1)
@@ -180,11 +195,37 @@ export function overlayHiddenBullets(item: Item, entry: BankItem): Bullet[] {
 }
 
 /**
+ * Resolved view per raw linked item, valid while the raw item and its bank
+ * entry are the same objects. Keyed weakly, so entries vanish with their items.
+ */
+const resolveCache = new WeakMap<Item, { entry: BankItem | undefined; resolved: ResolvedItem }>();
+
+/**
+ * `resolveItem` with a stable result. A linked item resolves to a NEW object, so
+ * without this every edit anywhere handed the editor fresh objects for every
+ * linked item, and `React.memo` on the rows could never skip them. Items and
+ * bank entries are immutable (every store update replaces them), so identity of
+ * the raw item plus its entry is a complete cache key. Local and detached items
+ * already resolve to themselves and bypass the cache.
+ */
+function resolveItemCached(item: Item, bankById: Map<string, BankItem>): ResolvedItem {
+  if (!item.link || item.link.detached) return item;
+  const entry = bankById.get(item.link.bankId);
+  const hit = resolveCache.get(item);
+  if (hit && hit.entry === entry) return hit.resolved;
+  const resolved = resolveItem(item, bankById);
+  resolveCache.set(item, { entry, resolved });
+  return resolved;
+}
+
+/**
  * Resolve every item of a variant. Preserves structural sharing: a section
  * whose items all resolve to themselves is returned as-is, and so is the
  * variant when no section changed. `orphaned` rides on items at runtime;
  * ResolvedItem is assignable to Item so the return type stays `Resume`.
  */
+const sectionCache = new WeakMap<Section, Section>();
+
 export function resolveResume(variant: Resume, bank: BankItem[]): Resume {
   const bankById = new Map(bank.map((b) => [b.id, b]));
 
@@ -192,13 +233,22 @@ export function resolveResume(variant: Resume, bank: BankItem[]): Resume {
   const sections = variant.sections.map((section): Section => {
     let sectionChanged = false;
     const items = section.items.map((item) => {
-      const resolved = resolveItem(item, bankById);
+      const resolved = resolveItemCached(item, bankById);
       if (resolved !== item) sectionChanged = true;
       return resolved;
     });
     if (!sectionChanged) return section;
     changed = true;
-    return { ...section, items };
+    // Reuse the previous resolved section when every item resolved to the same
+    // object as last time, so an edit elsewhere leaves this section's identity
+    // alone and `React.memo` can skip it.
+    const prev = sectionCache.get(section);
+    if (prev && prev.items.length === items.length && prev.items.every((it, i) => it === items[i])) {
+      return prev;
+    }
+    const next = { ...section, items };
+    sectionCache.set(section, next);
+    return next;
   });
 
   return changed ? { ...variant, sections } : variant;

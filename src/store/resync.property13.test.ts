@@ -16,10 +16,10 @@ import { useUiStore } from "./uiStore";
  * any sequence of 0-5 wording edits (`updateItem` patches, `updateBullet`,
  * `addBullet`; the first one auto-detaches), then `resyncItem`:
  *  - when the item is detached at that point, resync leaves it "linked" to the
- *    same entry with no local content and no overlay keys (id and hidden kept),
- *    and it resolves EXACTLY to the entry's wording, bullets unfiltered and in
- *    the entry's order (the overlay is discarded, not reconstructed: hidden-by-
- *    overlay bullets reappear, design §4.3);
+ *    same entry with no local content and no `bulletOrder` (id and hidden
+ *    kept). Bullets the variant had hidden stay hidden through
+ *    `hiddenBulletIds`, so it resolves to the entry's wording in the entry's
+ *    order minus exactly those bullets;
  *  - it resolves to the NEW wording if the bank entry is edited between the
  *    detach and the resync, and the bank is otherwise never touched;
  *  - a second resync is a no-op (state-reference-equal, no toast);
@@ -35,7 +35,7 @@ import { useUiStore } from "./uiStore";
  */
 
 const NUM_RUNS = 150;
-const MESSAGE = "Resynced from bank — local wording and hidden bullets replaced";
+const MESSAGE = "Resynced from bank — local wording replaced";
 
 // --- store helpers -----------------------------------------------------------
 
@@ -115,25 +115,36 @@ function editBank(bankId: string, edit: BankEdit) {
   }
 }
 
-/** The raw item has no content of its own and no overlay keys. */
-function expectNoLocalContentOrOverlay(item: Item) {
+/**
+ * Ids the variant keeps hidden, computed here independently of the store: the
+ * entry's bullets (entry order) that were hidden on the detached item, skipping
+ * any the bank already hides itself.
+ */
+function expectedHidden(detached: Item, entry: BankItem): string[] {
+  const hidden = new Set(detached.bullets.filter((b) => b.hidden === true).map((b) => b.id));
+  return entry.bullets.filter((b) => !b.hidden && hidden.has(b.id)).map((b) => b.id);
+}
+
+/** The raw item has no content of its own and no order; only the expected hiding. */
+function expectNoLocalContentOrOrder(item: Item, hiddenIds: string[]) {
   expect(item.bullets).toStrictEqual([]);
   for (const key of ["heading", "subheading", "location", "dateRange"] as const) {
     expect(key in item).toBe(false);
   }
-  expect("hiddenBulletIds" in item).toBe(false);
   expect("bulletOrder" in item).toBe(false);
+  if (hiddenIds.length) expect(item.hiddenBulletIds).toStrictEqual(hiddenIds);
+  else expect("hiddenBulletIds" in item).toBe(false);
 }
 
-/** Resolving `item` yields exactly the entry's wording and full, ordered bullet list. */
-function expectResolvesToEntry(item: Item, entry: BankItem) {
+/** Resolving `item` yields the entry's wording and ordered bullets minus `hiddenIds`. */
+function expectResolvesToEntry(item: Item, entry: BankItem, hiddenIds: string[] = []) {
   const resolved = resolveItem(item, bankMap());
   expect(resolved.orphaned).toBeUndefined();
   expect(resolved.heading).toBe(entry.heading);
   expect(resolved.subheading).toBe(entry.subheading);
   expect(resolved.location).toBe(entry.location);
   expect(resolved.dateRange).toBe(entry.dateRange);
-  expect(resolved.bullets).toStrictEqual(entry.bullets);
+  expect(resolved.bullets).toStrictEqual(entry.bullets.filter((b) => !hiddenIds.includes(b.id)));
 }
 
 beforeEach(() => {
@@ -164,6 +175,7 @@ describe("Property 13: detach then resync returns to the bank's wording", () => 
           // Snapshot everything resync must leave alone.
           const before = raw(scn);
           const beforeSnapshot = structuredClone(before);
+          const keptHidden = detached ? expectedHidden(before, entryOf(bankId)) : [];
           const bankBefore = s().bank;
           const bankBeforeCopy = structuredClone(bankBefore);
           const variantsBefore = s().variants;
@@ -188,13 +200,13 @@ describe("Property 13: detach then resync returns to the bank's wording", () => 
           expect(linkState(after)).toBe("linked");
           expect(after.link).toStrictEqual({ bankId });
           expect("detached" in after.link!).toBe(false);
-          expectNoLocalContentOrOverlay(after);
+          expectNoLocalContentOrOrder(after, keptHidden);
           expect(after.id).toBe(initial.id);
           expect("hidden" in after).toBe("hidden" in initial);
           expect(after.hidden).toBe(initial.hidden);
 
           // (b) resolves exactly to the bank entry (as it is now).
-          expectResolvesToEntry(after, entryOf(bankId));
+          expectResolvesToEntry(after, entryOf(bankId), keptHidden);
 
           // (c) the bank is untouched by resync.
           expect(s().bank).toBe(bankBefore);
@@ -239,13 +251,13 @@ describe("Property 13: detach then resync returns to the bank's wording", () => 
     );
   });
 
-  it("hidden-by-overlay bullets reappear after detach + resync (documented cost)", () => {
+  it("hidden-by-overlay bullets stay hidden after detach + resync", () => {
     fc.assert(
       fc.property(arbLinkedItemScenario(), fc.boolean(), arbBankEdit, (scn, edit, bankEdit) => {
         load(scn);
         const bankId = raw(scn).link!.bankId;
         const entry = entryOf(bankId);
-        fc.pre(entry.bullets.length > 0);
+        fc.pre(entry.bullets.length > 0 && !entry.bullets[0].hidden);
         const hiddenId = entry.bullets[0].id;
 
         // Pre-state: the overlay hides a bullet of the entry (not a wording edit: stays linked).
@@ -263,11 +275,10 @@ describe("Property 13: detach then resync returns to the bank's wording", () => 
         s().resyncItem(scn.sectionId, scn.itemId);
 
         const after = raw(scn);
-        expect("hiddenBulletIds" in after).toBe(false);
+        expect(after.hiddenBulletIds).toContain(hiddenId);
         const resolved = resolveItem(after, bankMap());
-        expect(resolved.bullets.some((b) => b.id === hiddenId)).toBe(true);
-        expectResolvesToEntry(after, entryOf(bankId));
-        expect(resolved.bullets).toHaveLength(entryOf(bankId).bullets.length);
+        expect(resolved.bullets.some((b) => b.id === hiddenId)).toBe(false);
+        expectResolvesToEntry(after, entryOf(bankId), after.hiddenBulletIds ?? []);
       }),
       { numRuns: NUM_RUNS }
     );

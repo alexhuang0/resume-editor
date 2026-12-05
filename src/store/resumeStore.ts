@@ -16,7 +16,7 @@ import { findRawItem } from "./findRawItem";
 import { reorderByIds } from "./reorderByIds";
 import { bankEntryFromItem } from "./bankFromItem";
 import { bankItemDisplayLabel } from "./bankLabel";
-import { bakeOverlay, isOrphaned, linkState, resolveResume } from "./resolve";
+import { bakeOverlay, isOrphaned, linkState, resolveResume, variantHiddenIds } from "./resolve";
 import { projectItemsToImport } from "./importProjection";
 import { makeSeedResume } from "./seed";
 import { useUiStore } from "./uiStore";
@@ -122,9 +122,10 @@ type Actions = {
   /**
    * Hard-overwrite resync (design §4.3, Req 7.4): clears the local content
    * fields and bullets and drops `detached`, so the item resolves from the bank
-   * again. Baked `hidden` flags are NOT turned back into `hiddenBulletIds`:
-   * bullet-level visibility and order are discarded with the local wording.
-   * Pushes a toast whose undo restores the full pre-resync raw item. No-op
+   * again. Bullets hidden on the detached item stay hidden in this variant
+   * (they come back as `hiddenBulletIds`); bullet order is discarded with the
+   * local wording. Pushes a toast whose undo restores the full pre-resync raw
+   * item. No-op
    * unless the raw item is detached and its bank entry exists. Never touches
    * the bank.
    */
@@ -132,10 +133,10 @@ type Actions = {
   /**
    * Push-local-to-bank (design §4.3, §5.7, Req 7.5): copies the detached
    * item's wording into its bank entry (bumping `updatedAt`), then clears the
-   * local content and drops `detached`, so the item is linked again. Writes
-   * unconditionally; callers should confirm first when
-   * `pushWarnsHiddenBullets(item)`, because baked `hidden` flags become
-   * bank-level and park those bullets in every variant linked to the entry.
+   * local content and drops `detached`, so the item is linked again. Hidden
+   * flags are NOT written to the bank (that would hide the bullet in every
+   * linked variant): the bank keeps each bullet's existing visibility, and
+   * this variant's hidden bullets stay hidden through `hiddenBulletIds`.
    * Pushes a toast whose undo restores the previous bank entry and raw item.
    * No-op (returns false) unless the raw item is detached and its bank entry
    * exists. Returns true when it pushed.
@@ -955,8 +956,10 @@ export const useResumeStore = create<ResumeStore>()(
           const bankId = snapshot.link.bankId;
           if (!state.bank.some((b) => b.id === bankId)) return; // orphan
 
-          // Drop every content and overlay key (omitted, not blanked) and the
-          // `detached` flag; keep id, hidden and anything else item-level.
+          // Drop every content key (omitted, not blanked) and the `detached`
+          // flag; keep id, hidden and anything else item-level. Bullets this
+          // variant had hidden stay hidden: that is a per-variant choice, so it
+          // comes back as the overlay, not as bank wording.
           const {
             heading: _h,
             subheading: _s,
@@ -966,7 +969,16 @@ export const useResumeStore = create<ResumeStore>()(
             bulletOrder: _bo,
             ...rest
           } = snapshot;
-          const resynced: Item = { ...rest, link: { bankId }, bullets: [] };
+          const keepHidden = variantHiddenIds(
+            snapshot,
+            state.bank.find((b) => b.id === bankId)!
+          );
+          const resynced: Item = {
+            ...rest,
+            link: { bankId },
+            bullets: [],
+            ...(keepHidden.length ? { hiddenBulletIds: keepHidden } : {}),
+          };
 
           const variantId = variant.id;
           updateCurrent((r) => ({
@@ -982,8 +994,7 @@ export const useResumeStore = create<ResumeStore>()(
           }));
 
           useUiStore.getState().pushToast({
-            message:
-              "Resynced from bank — local wording and hidden bullets replaced",
+            message: "Resynced from bank — local wording replaced",
             // Pure state restoration: swap the snapshot back in by id, wherever
             // the item lives in that variant now. No-op if it is gone.
             undo: () =>
@@ -1030,21 +1041,27 @@ export const useResumeStore = create<ResumeStore>()(
           const prevEntry = state.bank.find((b) => b.id === bankId);
           if (!prevEntry) return false; // orphan
 
-          // Bank gets the local wording verbatim. The bullets keep their ids and
-          // their `hidden` flags as written: those flags were baked from this
-          // variant's overlay at detach time, and from here on they are
-          // BANK-LEVEL, i.e. hidden in every variant linked to the entry (§5.7).
-          // `kind`, `id` and `label` are left alone.
+          // Bank gets the local wording and bullet order. A bullet's `hidden`
+          // flag is NOT copied: on a detached item it records what this variant
+          // hides, and writing it into the bank would hide the bullet in every
+          // linked variant. Each bullet keeps whatever visibility the bank
+          // already gave it (new bullets start visible), and this variant's own
+          // hiding comes back below as the overlay. `kind`, `id` and `label`
+          // are left alone.
+          const bankHidden = new Set(prevEntry.bullets.filter((b) => b.hidden).map((b) => b.id));
+          const pushedBullets = snapshot.bullets.map(({ hidden: _hidden, ...b }) =>
+            bankHidden.has(b.id) ? { ...b, hidden: true } : { ...b }
+          );
           updateBank(bankId, (b) => ({
             ...b,
             heading: snapshot.heading,
             subheading: snapshot.subheading,
             location: snapshot.location,
             dateRange: snapshot.dateRange,
-            bullets: snapshot.bullets.map((x) => ({ ...x })),
+            bullets: pushedBullets,
           }));
 
-          // Item side: same shape as resync (content keys omitted, linked).
+          // Item side: same shape as resync (content keys omitted, linked, hiding kept).
           const {
             heading: _h,
             subheading: _s,
@@ -1054,7 +1071,13 @@ export const useResumeStore = create<ResumeStore>()(
             bulletOrder: _bo,
             ...rest
           } = snapshot;
-          const pushed: Item = { ...rest, link: { bankId }, bullets: [] };
+          const keepHidden = variantHiddenIds(snapshot, { ...prevEntry, bullets: pushedBullets });
+          const pushed: Item = {
+            ...rest,
+            link: { bankId },
+            bullets: [],
+            ...(keepHidden.length ? { hiddenBulletIds: keepHidden } : {}),
+          };
 
           const variantId = variant.id;
           updateCurrent((r) => ({

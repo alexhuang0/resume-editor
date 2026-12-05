@@ -11,6 +11,25 @@ npm run dev
 
 Then open <http://localhost:5173>. The app seeds a default variant on first run; everything persists to browser `localStorage`.
 
+## Text formatting quick reference
+
+Every text box (name, contact fields, headings, subheadings, locations, dates, bullets, skill rows) accepts this inline syntax. It's stored as plain text in the JSON and rendered in the preview and PDF.
+
+| You type | You get | Notes |
+|---|---|---|
+| `**Kubernetes**` | **Kubernetes** | Bold |
+| `*Dean's List*` | *Dean's List* | Italic |
+| `[GitHub](https://github.com/you)` | [GitHub](https://github.com/you) | Link. A bare domain like `[Site](you.dev)` gets `https://` added |
+| `[Email me](mailto:you@x.com)` | [Email me](mailto:you@x.com) | Email link |
+| `!!Remote!!` | Remote, in normal weight | Unbold. Use it inside text that's bold by default, such as an item heading |
+| `\*` `\!` `\[` `\\` | `*` `!` `[` `\` | Escape a character so it isn't read as formatting |
+
+Escaping matters when the text itself contains a marker. `**A* search**` breaks because the inner `*` ends the bold early. Write `**A\* search**` instead.
+
+Limits: formats don't nest (no `***bold italic***`), and a bold or italic span can't contain an unescaped `*`. A backslash before any other character stays as a literal backslash, so a path like `C:\Users` is safe.
+
+The same table is in the app under **Shortcuts** in the editor footer.
+
 ## Scripts
 
 | | |

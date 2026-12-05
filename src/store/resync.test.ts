@@ -69,15 +69,15 @@ describe("resyncItem", () => {
     detachAndEdit();
     s().resyncItem(sectionId, "i1");
     const item = raw(sectionId, "i1")!;
-    expect(item).toEqual({ id: "i1", hidden: true, link: { bankId: "bank1" }, bullets: [] });
-    for (const k of [
-      "heading",
-      "subheading",
-      "location",
-      "dateRange",
-      "hiddenBulletIds",
-      "bulletOrder",
-    ]) {
+    // b2 was hidden in this variant before the detach, so it is still hidden.
+    expect(item).toEqual({
+      id: "i1",
+      hidden: true,
+      link: { bankId: "bank1" },
+      bullets: [],
+      hiddenBulletIds: ["b2"],
+    });
+    for (const k of ["heading", "subheading", "location", "dateRange", "bulletOrder"]) {
       expect(k in item).toBe(false);
     }
     expect("detached" in item.link!).toBe(false);
@@ -88,16 +88,28 @@ describe("resyncItem", () => {
     expect(resolved.subheading).toBe(bank.subheading);
     expect(resolved.location).toBe(bank.location);
     expect(resolved.dateRange).toBe(bank.dateRange);
-    expect(resolved.bullets).toEqual(bank.bullets); // unfiltered, bank order
+    // Bank order, minus the bullet this variant keeps hidden.
+    expect(resolved.bullets).toEqual(bank.bullets.filter((b) => b.id !== "b2"));
   });
 
+  it("keeps bullets hidden in this variant hidden, without touching the bank", () => {
+    s().detachItem(sectionId, "i1");
+    s().toggleBulletHidden(sectionId, "i1", "b1"); // hide one more, on the detached copy
+    s().updateItem(sectionId, "i1", { heading: "Local edit" });
+    const bank = s().bank;
+    s().resyncItem(sectionId, "i1");
+    expect(raw(sectionId, "i1")!.hiddenBulletIds).toEqual(["b1", "b2"]);
+    const resolved = resolveItem(raw(sectionId, "i1")!, new Map([["bank1", bank[0]]]));
+    expect(resolved.bullets.map((b) => b.id)).toEqual(["b3"]);
+    // Hiding stayed in this variant: the bank entry is untouched.
+    expect(s().bank).toBe(bank);
+    expect(bank[0].bullets.some((b) => b.hidden)).toBe(false);
+  });
   it("pushes a toast naming what was replaced", () => {
     detachAndEdit();
     s().resyncItem(sectionId, "i1");
     expect(toasts()).toHaveLength(1);
-    expect(toasts()[0].message).toBe(
-      "Resynced from bank — local wording and hidden bullets replaced"
-    );
+    expect(toasts()[0].message).toBe("Resynced from bank — local wording replaced");
     expect(toasts()[0].undo).toBeTypeOf("function");
   });
 

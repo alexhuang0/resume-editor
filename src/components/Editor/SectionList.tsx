@@ -10,17 +10,13 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { useMemo } from "react";
+import { Plus } from "lucide-react";
 import { useResumeStore, useCurrentResume } from "../../store/resumeStore";
-import type { SectionKind } from "../../store/schema";
+import { SECTION_KINDS } from "../../store/sectionKinds";
+import { ROW_DRAG_OPTIONS } from "../dndSensors";
+import { Menu, MenuItem } from "../ui";
 import { SectionEditor } from "./SectionEditor";
-
-const KINDS: { kind: SectionKind; label: string }[] = [
-  { kind: "experience", label: "Experience" },
-  { kind: "education", label: "Education" },
-  { kind: "projects", label: "Projects" },
-  { kind: "skills", label: "Skills" },
-  { kind: "custom", label: "Custom" },
-];
 
 export function SectionList() {
   const resume = useCurrentResume();
@@ -28,8 +24,10 @@ export function SectionList() {
   const addSection = useResumeStore((s) => s.addSection);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
+    useSensor(PointerSensor, ROW_DRAG_OPTIONS)
   );
+  // Stable array so SortableContext's value (and every section) isn't rebuilt per render.
+  const sectionIds = useMemo(() => resume.sections.map((s) => s.id), [resume.sections]);
 
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
@@ -47,26 +45,27 @@ export function SectionList() {
   return (
     <>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-        <SortableContext
-          items={resume.sections.map((s) => s.id)}
-          strategy={verticalListSortingStrategy}
-        >
+        <SortableContext items={sectionIds} strategy={verticalListSortingStrategy}>
           {resume.sections.map((s) => (
             <SectionEditor key={s.id} section={s} />
           ))}
         </SortableContext>
       </DndContext>
-
-      <div className="add-section-menu">
-        <span style={{ fontSize: 12, color: "var(--muted)", alignSelf: "center" }}>
-          Add section:
-        </span>
-        {KINDS.map((k) => (
-          <button key={k.kind} className="btn small" onClick={() => addSection(k.kind)}>
-            + {k.label}
+      <Menu
+        align="start"
+        trigger={
+          <button type="button" className="btn btn-outline btn-md add-section">
+            <Plus />
+            Add section
           </button>
+        }
+      >
+        {SECTION_KINDS.map((k) => (
+          <MenuItem key={k.kind} onSelect={() => addSection(k.kind)}>
+            {k.label}
+          </MenuItem>
         ))}
-      </div>
+      </Menu>
     </>
   );
 }

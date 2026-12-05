@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { Button, Modal } from "../components/ui";
 import {
   getPendingConflict,
   resolveConflictDownloadBackup,
@@ -30,7 +32,6 @@ export function ConflictPrompt() {
   const [conflict, setConflict] = useState<PendingConflict | null>(() =>
     getPendingConflict()
   );
-  const keepLocalRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     // subscribeConflict calls back once immediately with the current value, so
@@ -38,63 +39,37 @@ export function ConflictPrompt() {
     return subscribeConflict(setConflict);
   }, []);
 
-  // Move focus into the dialog when it opens so keyboard users land on a choice.
-  useEffect(() => {
-    if (conflict !== null) keepLocalRef.current?.focus();
-  }, [conflict]);
+  const cloudVariants = conflict?.cloudPayload.variants.length ?? 0;
+  const localVariants = conflict?.localSlice.variants.length ?? 0;
+  const plural = (n: number) => `${n} variant${n === 1 ? "" : "s"}`;
 
-  if (conflict === null) return null;
-
-  const cloudVariants = conflict.cloudPayload.variants.length;
-  const localVariants = conflict.localSlice.variants.length;
-
+  // Not dismissable: the user has to pick, and nothing syncs until they do.
   return (
-    <div className="modal-overlay">
-      <div
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="conflict-prompt-title"
-        aria-describedby="conflict-prompt-body"
-      >
-        <h2 id="conflict-prompt-title" className="modal-title">
-          Cloud library is newer
-        </h2>
-        <p id="conflict-prompt-body" className="modal-body">
-          Your cloud library has changed since this device last synced, so it
-          may differ from what you have here. Choose which copy to keep. Nothing
-          is written until you pick — you can download a backup of this device's
-          library first.
-        </p>
-        <p className="modal-meta">
-          Cloud: {cloudVariants} variant{cloudVariants === 1 ? "" : "s"} · This
-          device: {localVariants} variant{localVariants === 1 ? "" : "s"}
-        </p>
-        <div className="modal-actions">
-          <button
-            ref={keepLocalRef}
-            type="button"
-            className="btn primary"
-            onClick={() => void resolveConflictKeepLocal()}
-          >
-            Keep local
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={resolveConflictUseCloud}
-          >
-            Use cloud
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={resolveConflictDownloadBackup}
-          >
-            Download backup
-          </button>
-        </div>
-      </div>
-    </div>
+    <Modal
+      open={conflict !== null}
+      onOpenChange={() => {}}
+      dismissable={false}
+      title="The cloud copy is newer"
+      description="Your cloud library changed since this device last synced. Choose which copy to keep. Nothing is written until you pick."
+      footer={
+        <>
+          <Button variant="ghost" onClick={resolveConflictDownloadBackup}>
+            <Download />
+            Back up this device
+          </Button>
+          <span className="modal-footer-spacer" />
+          <Button variant="outline" onClick={resolveConflictUseCloud}>
+            Use cloud copy
+          </Button>
+          <Button variant="primary" autoFocus onClick={() => void resolveConflictKeepLocal()}>
+            Keep local copy
+          </Button>
+        </>
+      }
+    >
+      <p className="modal-meta">
+        Cloud: {plural(cloudVariants)} · This device: {plural(localVariants)}
+      </p>
+    </Modal>
   );
 }

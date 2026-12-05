@@ -1,3 +1,6 @@
+import { Eye, EyeOff } from "lucide-react";
+import { IconButton } from "../ui";
+
 type Props = {
   hidden?: boolean;
   onToggle: () => void;
@@ -6,13 +9,13 @@ type Props = {
 
 export function HideToggle({ hidden, onToggle, title }: Props) {
   return (
-    <button
-      className="btn ghost small"
-      onClick={onToggle}
-      title={title ?? (hidden ? "Show" : "Hide")}
+    <IconButton
+      label={title ?? (hidden ? "Show" : "Hide")}
       aria-pressed={!!hidden}
+      active={hidden}
+      onClick={onToggle}
     >
-      {hidden ? "👁‍🗨" : "👁"}
-    </button>
+      {hidden ? <EyeOff /> : <Eye />}
+    </IconButton>
   );
 }

@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState, type Ref } from "react";
+import { Phone } from "lucide-react";
 import type { Item, Resume, Section } from "../../store/schema";
 import { useUiStore } from "../../store/uiStore";
 import { renderInline } from "../../utils/inlineMarkdown";
+import { isPhoneField } from "../../utils/contact";
 import {
   PAGE_V_PADDING_PX,
   PAGE_WIDTH_PX,
@@ -107,12 +109,22 @@ function ResumePage({ resume, pageRef }: Props & { pageRef?: Ref<HTMLElement> })
     resume.font === "system-serif" ? "font-system-serif" : "font-latin-modern";
   const contactItems = (resume.header.fields ?? [])
     .filter((f) => !f.hidden)
-    .map((f) => ({
-      key: f.id,
-      node: f.url
-        ? <a href={f.url}>{f.label || f.url}</a>
-        : <span>{f.label}</span>,
-    }));
+    .map((f) => {
+      const text = f.url ? <a href={f.url}>{f.label || f.url}</a> : <span>{f.label}</span>;
+      return {
+        key: f.id,
+        node: isPhoneField(f.label, f.url) ? (
+          <>
+            {/* Decorative only: aria-hidden and text-free, so ATS parsers and
+                PDF text extraction still see just the number. */}
+            <Phone className="r-contact-icon" aria-hidden="true" focusable="false" />
+            {text}
+          </>
+        ) : (
+          text
+        ),
+      };
+    });
 
   return (
     <article ref={pageRef} className={`page ${fontClass}`}>

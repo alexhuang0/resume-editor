@@ -82,6 +82,27 @@ function expectNoLocalContent(item: Item) {
   expect("bulletOrder" in item).toBe(false);
 }
 
+/**
+ * Like `expectNoLocalContent`, but allows the `hiddenBulletIds` overlay that a
+ * push writes so the variant keeps its own hidden bullets hidden. Content and
+ * `bulletOrder` must still be absent.
+ */
+function expectNoLocalContentExceptHiding(item: Item) {
+  expect(item.bullets).toStrictEqual([]);
+  for (const key of ["heading", "subheading", "location", "dateRange"] as const) {
+    expect(key in item).toBe(false);
+  }
+  expect("bulletOrder" in item).toBe(false);
+}
+
+/**
+ * A bullet's `hidden` flag in the bank after a push: the bank's own previous
+ * visibility, never the variant's. Computed here, independently of the store.
+ */
+function bankFlagAfterPush(prev: BankItem, id: string): boolean | undefined {
+  return prev.bullets.find((b) => b.id === id)?.hidden === true ? true : undefined;
+}
+
 /** Bank entries other than `exceptId` are the same objects as before. */
 function expectOtherEntriesUntouched(before: readonly BankItem[], exceptId?: string) {
   for (const old of before) {
@@ -162,10 +183,17 @@ describe("Property 12: content-moving actions preserve what the user sees", () =
         const after = raw(scn);
         expect(linkState(after)).toBe("linked");
         expect(after.link).toStrictEqual({ bankId });
-        expectNoLocalContent(after);
-        expect(projection(seen(scn))).toStrictEqual(projBefore);
+        expectNoLocalContentExceptHiding(after);
+        // Same page as before, with one deliberate exception: a bullet the BANK
+        // already hides stays hidden (a variant cannot un-hide it for everyone).
+        const bankHid = new Set(entryBefore.bullets.filter((b) => b.hidden).map((b) => b.id));
+        expect(projection(seen(scn))).toStrictEqual({
+          ...projBefore,
+          bullets: projBefore.bullets.filter((b) => !bankHid.has(b.id)),
+        });
 
-        // The entry now holds the local wording; hidden flags kept; bullets deep-copied.
+        // The entry now holds the local wording and order, bullets deep-copied.
+        // Hidden flags are NOT copied from the variant: the bank keeps its own.
         const entry = entryOf(bankId)!;
         expect(entry.id).toBe(bankId);
         expect(entry.kind).toBe(entryBefore.kind);
@@ -173,8 +201,13 @@ describe("Property 12: content-moving actions preserve what the user sees", () =
         for (const key of ["heading", "subheading", "location", "dateRange"] as const) {
           expect(entry[key]).toBe(before[key]);
         }
-        expect(entry.bullets).toStrictEqual(before.bullets);
-        entry.bullets.forEach((b, i) => expect(b).not.toBe(before.bullets[i]));
+        expect(entry.bullets.map((b) => ({ id: b.id, text: b.text }))).toStrictEqual(
+          before.bullets.map((b) => ({ id: b.id, text: b.text }))
+        );
+        entry.bullets.forEach((b, i) => {
+          expect(b).not.toBe(before.bullets[i]);
+          expect(b.hidden).toBe(bankFlagAfterPush(entryBefore, b.id));
+        });
         expectOtherEntriesUntouched(bankBefore, bankId);
         expect(s().bank).toHaveLength(bankBefore.length);
 
@@ -290,7 +323,7 @@ describe("Property 12: content-moving actions preserve what the user sees", () =
     fc.assert(
       fc.property(arbStart, arbPicks, (scn, picks) => {
         load(scn);
-        const projBefore = projection(seen(scn));
+        let projBefore = projection(seen(scn));
 
         for (const pick of picks) {
           const state = linkState(raw(scn));
@@ -316,6 +349,9 @@ describe("Property 12: content-moving actions preserve what the user sees", () =
               expect(linkState(raw(scn))).toBe("linked");
               expect(raw(scn).link?.bankId).toBe(bankIdBefore);
               expect(s().bank).toHaveLength(bankLen);
+              // Push keeps the bank's own hiding, so re-baseline from what is
+              // shown now rather than comparing to the pre-push page.
+              projBefore = projection(seen(scn));
               break;
             case "fork": {
               const newId = s().forkItemToNewBankItem(scn.sectionId, scn.itemId);

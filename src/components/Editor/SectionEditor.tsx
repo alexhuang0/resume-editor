@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import {
   DndContext,
   PointerSensor,
@@ -12,18 +13,33 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import {
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Ellipsis,
+  GripVertical,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { useResumeStore } from "../../store/resumeStore";
 import type { Section } from "../../store/schema";
 import { useUiStore } from "../../store/uiStore";
+import { AutoTextarea } from "../AutoTextarea";
+import { ROW_DRAG_OPTIONS } from "../dndSensors";
+import { IconButton, Menu, MenuItem, MenuSeparator } from "../ui";
 import { BankPicker } from "./BankPicker";
 import { HideToggle } from "./HideToggle";
 import { ItemEditor } from "./ItemEditor";
 
 type Props = { section: Section };
 
-export function SectionEditor({ section }: Props) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: section.id });
+/**
+ * The section's content (header row, items). Memoized and free of
+ * `useSortable`, which lives in the thin shell below: that hook re-renders its
+ * caller whenever dnd-kit's contexts update, and this body is the expensive part.
+ */
+const SectionBody = memo(function SectionBody({ section }: Props) {
   const rename = useResumeStore((s) => s.renameSection);
   const toggle = useResumeStore((s) => s.toggleSectionHidden);
   const remove = useResumeStore((s) => s.deleteSection);
@@ -32,14 +48,15 @@ export function SectionEditor({ section }: Props) {
   const insertSection = useResumeStore((s) => s.insertSection);
   const addItem = useResumeStore((s) => s.addItem);
   const reorderItems = useResumeStore((s) => s.reorderItems);
-  const setFocus = useUiStore((s) => s.setFocus);
   const collapsed = useUiStore((s) => !!s.collapsedSections[section.id]);
   const toggleCollapsed = useUiStore((s) => s.toggleSectionCollapsed);
   const pushToast = useUiStore((s) => s.pushToast);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } })
+    useSensor(PointerSensor, ROW_DRAG_OPTIONS)
   );
+  // Stable array so SortableContext's value (and every row) isn't rebuilt per render.
+  const itemIds = useMemo(() => section.items.map((i) => i.id), [section.items]);
 
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
@@ -52,12 +69,6 @@ export function SectionEditor({ section }: Props) {
     next.splice(from, 1);
     next.splice(to, 0, String(active.id));
     reorderItems(section.id, next);
-  };
-
-  const style: React.CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : undefined,
   };
 
   const isSkills = section.kind === "skills";
@@ -78,55 +89,47 @@ export function SectionEditor({ section }: Props) {
     });
   };
 
+  const title = section.title || "Untitled section";
+
   return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`editor-row section ${section.hidden ? "hidden-node" : ""}`}
-      onFocus={() => setFocus({ kind: "section", sectionId: section.id })}
-    >
-      <div className="row-toolbar">
-        <span className="drag-handle" {...attributes} {...listeners}>
-          ⠿
-        </span>
-        <button
-          className="btn small ghost"
-          onClick={() => toggleCollapsed(section.id)}
-          title={collapsed ? "Expand" : "Collapse"}
+    <div className="section-block">
+      <div className="section-header">
+        <IconButton
+          label={`${collapsed ? "Expand" : "Collapse"} ${title}`}
           aria-expanded={!collapsed}
-          aria-label={`${collapsed ? "Expand" : "Collapse"} ${section.title}`}
+          onClick={() => toggleCollapsed(section.id)}
         >
-          {collapsed ? "▸" : "▾"}
-        </button>
-        <input
-          className="row-input"
-          style={{ flex: 1, fontWeight: 600 }}
+          {collapsed ? <ChevronRight /> : <ChevronDown />}
+        </IconButton>
+        <AutoTextarea
+          singleLine
+          className="auto-text"
+          aria-label="Section title"
+          placeholder="Section title"
           value={section.title}
           onChange={(e) => rename(section.id, e.target.value)}
         />
+        <span className="node-count" title={`${section.items.length} items`}>
+          {section.items.length}
+        </span>
         <HideToggle hidden={section.hidden} onToggle={() => toggle(section.id)} />
-        <button className="btn small" title="Duplicate" onClick={() => dup(section.id)}>
-          ⎘
-        </button>
-        <button
-          className="btn small"
-          title="Insert section below"
-          onClick={() => addSection(section.kind, section.id)}
-        >
-          +
-        </button>
-        <button className="btn small danger" title="Delete" onClick={handleDelete}>
-          ✕
-        </button>
+        <Menu trigger={<IconButton label={`${title} section actions`}><Ellipsis /></IconButton>}>
+          <MenuItem icon={<Plus />} onSelect={() => addSection(section.kind, section.id)}>
+            Insert section below
+          </MenuItem>
+          <MenuItem icon={<Copy />} onSelect={() => dup(section.id)}>
+            Duplicate section
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem icon={<Trash2 />} danger onSelect={handleDelete}>
+            Delete section
+          </MenuItem>
+        </Menu>
       </div>
-
       {!collapsed && (
         <>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-            <SortableContext
-              items={section.items.map((i) => i.id)}
-              strategy={verticalListSortingStrategy}
-            >
+            <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
               {section.items.map((it) => (
                 <ItemEditor
                   key={it.id}
@@ -138,8 +141,9 @@ export function SectionEditor({ section }: Props) {
             </SortableContext>
           </DndContext>
           <div className="section-add-row">
-            <button className="btn small" onClick={() => addItem(section.id)}>
-              + Add {isSkills ? "skill row" : "item"}
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => addItem(section.id)}>
+              <Plus />
+              Add {isSkills ? "skill row" : "item"}
             </button>
             <BankPicker section={section} />
           </div>
@@ -147,4 +151,33 @@ export function SectionEditor({ section }: Props) {
       )}
     </div>
   );
+});
+
+/** The sortable shell: drag wiring and focus, nothing heavy. */
+function SectionEditorImpl({ section }: Props) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: section.id });
+  const setFocus = useUiStore((s) => s.setFocus);
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`sortable-row section-row${isDragging ? " is-dragging" : ""}${section.hidden ? " hidden-node" : ""}`}
+      onFocus={() => setFocus({ kind: "section", sectionId: section.id })}
+    >
+      <button type="button" className="drag-handle" aria-label="Drag to reorder" title="Drag to reorder" {...attributes} {...listeners}>
+        <GripVertical />
+      </button>
+      <SectionBody section={section} />
+    </div>
+  );
 }
+
+/** Re-renders only when its own section changed. */
+export const SectionEditor = memo(SectionEditorImpl);

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Cloud, CloudAlert, CloudOff, LogIn, LogOut, RefreshCw } from "lucide-react";
 import { isSyncConfigured } from "./supabase";
 import { useAuth, signInWithGoogle, signOut } from "./useAuth";
 import {
@@ -30,7 +31,7 @@ import {
 const SYNC_CHIP_LABEL: Record<SyncStatus, string> = {
   synced: "Synced",
   pending: "Syncing…",
-  failed: "Sync failed",
+  failed: "Sync failed · retry",
 };
 
 const SYNC_CHIP_TITLE: Record<SyncStatus, string> = {
@@ -46,9 +47,11 @@ function SyncStatusChip() {
   // call fires the listener once immediately, so the chip is correct on mount.
   useEffect(() => subscribeSyncStatus(setStatus), []);
 
-  // `failed` is actionable: a click forces a retry of the current slice
-  // (Req 9.5 → the chip is clickable to retry). The other states are inert
-  // indicators, so render them as a plain span, not a button.
+  const icon =
+    status === "failed" ? <CloudAlert /> : status === "pending" ? <RefreshCw className="spin" /> : <Cloud />;
+
+  // `failed` is actionable: a click retries the current slice (Req 9.5). The
+  // other states are inert indicators, so they render as a plain span.
   if (status === "failed") {
     return (
       <button
@@ -57,17 +60,15 @@ function SyncStatusChip() {
         title={SYNC_CHIP_TITLE.failed}
         onClick={() => retrySync()}
       >
+        {icon}
         {SYNC_CHIP_LABEL.failed}
       </button>
     );
   }
 
   return (
-    <span
-      className={`sync-chip sync-chip-${status}`}
-      role="status"
-      title={SYNC_CHIP_TITLE[status]}
-    >
+    <span className={`sync-chip sync-chip-${status}`} role="status" title={SYNC_CHIP_TITLE[status]}>
+      {icon}
       {SYNC_CHIP_LABEL[status]}
     </span>
   );
@@ -79,9 +80,10 @@ export function AccountControl() {
   // Local_Only_Mode: say so, and offer no sign-in control (Req 8.3, 2.1).
   if (!isSyncConfigured) {
     return (
-      <span className="account-control account-unconfigured">
+      <div className="account-control account-unconfigured" title="Set the VITE_SUPABASE_* env vars to enable sign-in. See README.">
+        <CloudOff />
         Cloud sync not configured
-      </span>
+      </div>
     );
   }
 
@@ -95,12 +97,9 @@ export function AccountControl() {
   if (status === "signed_out") {
     return (
       <div className="account-control">
-        <button
-          type="button"
-          className="btn small"
-          onClick={() => void signInWithGoogle()}
-        >
-          Sign in with Google
+        <button type="button" className="btn btn-outline btn-sm account-signin" onClick={() => void signInWithGoogle()}>
+          <LogIn />
+          Sign in with Google to sync
         </button>
       </div>
     );
@@ -108,19 +107,26 @@ export function AccountControl() {
 
   // Signed in: email (Req 2.5) + sign-out (Req 2.6) + the sync-status chip.
   return (
-    <div className="account-control">
-      <SyncStatusChip />
-      {email && (
-        <span className="account-email" title={email}>
-          {email}
-        </span>
-      )}
+    <div className="account-control account-signed-in">
+      <span className="account-avatar" aria-hidden="true">
+        {(email ?? "?").charAt(0).toUpperCase()}
+      </span>
+      <span className="account-text">
+        {email && (
+          <span className="account-email" title={email}>
+            {email}
+          </span>
+        )}
+        <SyncStatusChip />
+      </span>
       <button
         type="button"
-        className="btn small ghost"
+        className="tool-button"
+        title="Sign out"
+        aria-label="Sign out"
         onClick={() => void signOut()}
       >
-        Sign out
+        <LogOut />
       </button>
     </div>
   );

@@ -1,13 +1,9 @@
-// Task 7.3: pushItemToBank and pushWarnsHiddenBullets (design §4.3, §5.7, Req 7.5).
+// Task 7.3: pushItemToBank (design §4.3, §5.7, Req 7.5).
 import { beforeEach, describe, expect, it } from "vitest";
 import { resolveItem } from "./resolve";
 import { useResumeStore } from "./resumeStore";
 import { useUiStore } from "./uiStore";
 import { makeSeedResume } from "./seed";
-import {
-  pushHiddenBulletsMessage,
-  pushWarnsHiddenBullets,
-} from "./pushWarnsHiddenBullets";
 import type { BankItem, Item, Resume } from "./schema";
 
 const makeEntry = (id = "bank1"): BankItem => ({
@@ -95,7 +91,11 @@ describe("pushItemToBank", () => {
     expect(entry.subheading).toBe(local.subheading);
     expect(entry.location).toBeUndefined();
     expect(entry.dateRange).toBe(local.dateRange);
-    expect(entry.bullets).toEqual(local.bullets);
+    // Same wording, order and ids. The `hidden` flag is variant-level and is
+    // deliberately not copied (see the hidden-bullet tests below).
+    expect(entry.bullets.map(({ id, text }) => ({ id, text }))).toEqual(
+      local.bullets.map(({ id, text }) => ({ id, text }))
+    );
     expect(entry.bullets).not.toBe(local.bullets);
     expect(entry.bullets[0]).not.toBe(local.bullets[0]);
     expect(entry.updatedAt > "2024-01-01T00:00:00.000Z").toBe(true);
@@ -112,18 +112,57 @@ describe("pushItemToBank", () => {
     s().pushItemToBank(sectionId, "i1");
 
     const item = raw(sectionId, "i1")!;
-    expect(item).toEqual({ id: "i1", hidden: true, link: { bankId: "bank1" }, bullets: [] });
-    for (const k of ["heading", "subheading", "location", "dateRange", "hiddenBulletIds", "bulletOrder"]) {
+    // b2 was hidden in this variant, so it stays hidden here through the overlay.
+    expect(item).toEqual({
+      id: "i1",
+      hidden: true,
+      link: { bankId: "bank1" },
+      bullets: [],
+      hiddenBulletIds: ["b2"],
+    });
+    for (const k of ["heading", "subheading", "location", "dateRange", "bulletOrder"]) {
       expect(k in item).toBe(false);
     }
     expect("detached" in item.link!).toBe(false);
     expect(visible(resolveRaw(item))).toEqual(before);
   });
 
-  it("preserves baked hidden flags as bank-level flags", () => {
+  it("does not hide a bullet in the bank just because this variant hid it", () => {
     detachAndEdit();
     s().pushItemToBank(sectionId, "i1");
-    expect(s().bank[0].bullets.filter((b) => b.hidden).map((b) => b.id)).toEqual(["b2"]);
+    expect(s().bank[0].bullets.some((b) => b.hidden)).toBe(false);
+    expect(s().bank[0].bullets.map((b) => b.id)).toContain("b2");
+  });
+
+  it("leaves other variants showing a bullet this variant hid", () => {
+    detachAndEdit();
+    s().pushItemToBank(sectionId, "i1");
+    const o1 = s().variants[1].sections[0].items[0];
+    expect(resolveRaw(o1).bullets.map((b) => b.id)).toContain("b2");
+  });
+
+  it("keeps a bullet the bank already hides hidden in the bank", () => {
+    s().detachItem(sectionId, "i1");
+    useResumeStore.setState((st) => ({
+      bank: st.bank.map((b) =>
+        b.id === "bank1"
+          ? { ...b, bullets: b.bullets.map((x) => (x.id === "b3" ? { ...x, hidden: true } : x)) }
+          : b
+      ),
+    }));
+    s().pushItemToBank(sectionId, "i1");
+    expect(s().bank[0].bullets.find((b) => b.id === "b3")?.hidden).toBe(true);
+    expect(s().bank[0].bullets.find((b) => b.id === "b2")?.hidden).toBeUndefined();
+  });
+
+  it("starts a bullet added locally as visible in the bank", () => {
+    s().detachItem(sectionId, "i1");
+    const id = s().addBullet(sectionId, "i1")!;
+    s().updateBullet(sectionId, "i1", id, "brand new");
+    s().toggleBulletHidden(sectionId, "i1", id);
+    s().pushItemToBank(sectionId, "i1");
+    expect(s().bank[0].bullets.find((b) => b.id === id)?.hidden).toBeUndefined();
+    expect(raw(sectionId, "i1")!.hiddenBulletIds).toContain(id);
   });
 
   it("is picked up by another variant linked to the same entry", () => {
@@ -178,35 +217,5 @@ describe("pushItemToBank", () => {
     undo();
     expect(s().variants).toBe(variants);
     expect(s().bank).toBe(bank);
-  });
-});
-
-describe("pushWarnsHiddenBullets", () => {
-  const item = (bullets: Item["bullets"]): Item => ({ id: "x", bullets });
-  it("is false with no bullets or none hidden", () => {
-    expect(pushWarnsHiddenBullets(item([]))).toBe(false);
-    expect(pushWarnsHiddenBullets(item([{ id: "a", text: "t" }]))).toBe(false);
-    expect(pushWarnsHiddenBullets(item([{ id: "a", text: "t", hidden: false }]))).toBe(false);
-  });
-  it("is true when any bullet is hidden", () => {
-    expect(pushWarnsHiddenBullets(item([{ id: "a", text: "t", hidden: true }]))).toBe(true);
-    expect(
-      pushWarnsHiddenBullets(
-        item([
-          { id: "a", text: "t" },
-          { id: "b", text: "u", hidden: true },
-        ])
-      )
-    ).toBe(true);
-  });
-  it("words the message with the hidden count", () => {
-    const m = pushHiddenBulletsMessage(
-      item([
-        { id: "a", text: "t", hidden: true },
-        { id: "b", text: "u", hidden: true },
-      ])
-    );
-    expect(m).toContain("2 bullets are hidden in this variant");
-    expect(m).toContain("EVERY variant");
   });
 });

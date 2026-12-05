@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useResumeStore } from "../../store/resumeStore";
+import { Button } from "../ui";
 import { useUiStore } from "../../store/uiStore";
 import { projectItemsToImport } from "../../store/importProjection";
 import {
@@ -77,19 +78,15 @@ export function BankImporter({ onDone }: { onDone: () => void }) {
   };
 
   if (!variant) {
-    return <div className="bank-empty">No variants to import from yet.</div>;
+    return <p className="sidebar-empty">No variants to import from yet.</p>;
   }
 
   return (
     <div className="bank-importer">
-      <p className="bank-importer-intro">
-        Import items from a variant to start your bank. Linked items are skipped.
-      </p>
-
-      <label className="bank-importer-step">
-        <span className="field-label">Source variant</span>
+      <label className="field">
+        <span className="input-label">Source variant</span>
         <select
-          className="sidebar-mode"
+          className="dialog-input"
           value={variantId}
           onChange={(e) => onVariantChange(e.target.value)}
         >
@@ -101,29 +98,23 @@ export function BankImporter({ onDone }: { onDone: () => void }) {
         </select>
       </label>
 
-      <div className="bank-importer-step">
-        <span className="field-label">Sections</span>
+      <div className="field">
+        <span className="input-label">Sections</span>
         {sections.length === 0 ? (
-          <div className="bank-empty">This variant has no sections.</div>
+          <p className="sidebar-empty">This variant has no sections.</p>
         ) : (
-          <ul className="bank-importer-sections">
+          <ul className="importer-list">
             {sections.map((s) => (
               <li key={s.id}>
-                <label
-                  className={`bank-importer-section ${
-                    s.importableCount === 0 ? "muted" : ""
-                  }`}
-                >
+                <label className={s.importableCount === 0 ? "is-muted" : ""}>
                   <input
                     type="checkbox"
                     checked={selectedIds.has(s.id)}
                     disabled={s.importableCount === 0}
                     onChange={() => toggleSection(s.id)}
                   />
-                  <span className="bank-importer-section-title">{s.title}</span>
-                  <span className="bank-importer-section-count">
-                    {s.importableCount}
-                  </span>
+                  <span className="importer-title">{s.title}</span>
+                  <span className="node-count">{s.importableCount}</span>
                 </label>
               </li>
             ))}
@@ -131,38 +122,31 @@ export function BankImporter({ onDone }: { onDone: () => void }) {
         )}
       </div>
 
-      <div className="bank-importer-step">
-        <span className="field-label">
-          Will create {preview.length}{" "}
-          {preview.length === 1 ? "entry" : "entries"}
+      <div className="field">
+        <span className="input-label">
+          Will create {preview.length} {preview.length === 1 ? "entry" : "entries"}
         </span>
         {preview.length === 0 ? (
-          <div className="bank-empty">
-            Nothing to import from the selected sections.
-          </div>
+          <p className="sidebar-empty">Nothing to import from the selected sections.</p>
         ) : (
-          <ul className="bank-importer-preview">
+          <ul className="importer-preview">
             {preview.map((entry) => (
               <li key={`${entry.sectionId}\u0000${entry.itemId}`}>
-                <span className="bank-importer-preview-label">{entry.label}</span>
-                <span className="bank-importer-preview-kind">{entry.kind}</span>
+                <span>{entry.label}</span>
+                <span className="importer-kind">{entry.kind}</span>
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      <div className="bank-importer-actions">
-        <button className="btn small" onClick={onDone}>
+      <div className="modal-footer">
+        <Button variant="outline" onClick={onDone}>
           Cancel
-        </button>
-        <button
-          className="btn small primary"
-          disabled={preview.length === 0}
-          onClick={confirm}
-        >
+        </Button>
+        <Button variant="primary" disabled={preview.length === 0} onClick={confirm}>
           Import {preview.length > 0 ? preview.length : ""}
-        </button>
+        </Button>
       </div>
     </div>
   );

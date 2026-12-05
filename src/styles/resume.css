@@ -6,7 +6,7 @@
   /* Letter @ 96dpi: 8.5in x 11in. Margins ~0.5in. */
   width: 8.5in;
   min-height: 11in;
-  padding: 0.4in 0.5in;
+  padding: 0.2in 0.45in;
   background: #fff;
   color: #000;
   font-family: var(--resume-font, "Latin Modern Roman", "CMU Serif", "Computer Modern", Georgia, "Times New Roman", serif);
@@ -14,6 +14,14 @@
   line-height: 1.25;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
   margin: 0 auto;
+  /* The app chrome sets `-webkit-font-smoothing: antialiased` on <body> for the
+     sans-serif UI, which renders text lighter/thinner and makes Latin Modern
+     look washed-out on the page. Reset to the browser default so the printed
+     glyph weight (and the LaTeX look) comes back. `text-rendering` turns on the
+     proper kerning/ligatures a serif wants. */
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
   /* No visual effect. Makes .page the offsetParent of its children so the
      page-fit measurement can read last.offsetTop + last.offsetHeight. */
   position: relative;
@@ -72,9 +80,9 @@
 }
 
 .r-name {
-  font-size: 18.5pt;
+  font-size: 22pt;
   font-weight: bold;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.03em;
   margin: 0 0 2pt 0;
   line-height: 1.1;
 }
@@ -101,6 +109,16 @@
   color: #555;
 }
 
+/* Small phone glyph before a phone number. Sized in em so it tracks the
+   contact line's font size; vertical-align nudges it onto the text baseline. */
+.r-contact-icon {
+  width: 0.85em;
+  height: 0.85em;
+  margin-right: 0.25em;
+  vertical-align: -0.1em;
+  stroke-width: 2.25;
+}
+
 /* Sections */
 .r-section {
   margin-top: 6pt;
@@ -108,7 +126,7 @@
 
 .r-section-title {
   font-size: 11pt;
-  font-weight: bold;
+  font-weight: normal;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin: 0 0 2pt 0;
@@ -151,6 +169,7 @@
 
 .r-heading {
   font-weight: bold;
+  font-size: 1.05em;
 }
 
 /* Separator between heading and subheading on the inline header line.

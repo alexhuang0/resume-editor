@@ -1,1113 +1,1581 @@
+/* App chrome. The résumé page itself is styled by resume.css; nothing in this
+   file reaches the printed PDF except the @media print reset at the bottom,
+   which hides all of this and lets `.page` print alone.
+
+   Palette and spacing follow the Lovable design (versatile-resume-vault):
+   warm-neutral surfaces, one green accent, amber for "detached". */
+
 :root {
-  --bg: #f4f4f5;
-  --panel: #ffffff;
-  --panel-2: #fafafa;
-  --border: #e4e4e7;
-  --border-2: #d4d4d8;
-  --text: #18181b;
-  --muted: #71717a;
-  --accent: #2563eb;
-  --accent-bg: #eff6ff;
-  --danger: #b91c1c;
-  --hidden: #a1a1aa;
+  --radius: 8px;
+  --background: oklch(0.995 0.001 90);
+  --foreground: oklch(0.27 0.007 160);
+  --popover: oklch(1 0 0);
+  --primary: oklch(0.43 0.078 165);
+  --primary-hover: oklch(0.38 0.078 165);
+  --primary-foreground: oklch(0.984 0.003 248);
+  --muted: oklch(0.972 0.002 100);
+  --muted-foreground: oklch(0.56 0.009 160);
+  --accent: oklch(0.945 0.012 160);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-soft: oklch(0.96 0.03 27);
+  --border: oklch(0.92 0.004 130);
+  --border-strong: oklch(0.86 0.006 130);
+  --input: oklch(0.9 0.004 130);
+  --ring: oklch(0.56 0.075 165);
+  --success: oklch(0.45 0.085 155);
+  --success-soft: oklch(0.955 0.023 155);
+  --warning: oklch(0.55 0.12 70);
+  --warning-soft: oklch(0.965 0.03 80);
+  --canvas: oklch(0.954 0.004 115);
+  --shadow-panel: 0 1px 3px oklch(0.2 0 0 / 4%);
+  --shadow-pop: 0 8px 28px oklch(0.2 0 0 / 12%), 0 0 0 1px oklch(0.2 0 0 / 5%);
+  --shadow-paper: 0 3px 18px oklch(0.2 0 0 / 8%), 0 0 0 1px oklch(0.2 0 0 / 3%);
+  --font-ui: "DM Sans Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+
+/* ---------------------------------------------------------------- base */
 
 * {
   box-sizing: border-box;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   margin: 0;
   padding: 0;
   height: 100%;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: var(--text);
-  background: var(--bg);
 }
 
-button {
-  font: inherit;
-  cursor: pointer;
+body {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--muted);
+  -webkit-font-smoothing: antialiased;
 }
 
-input, textarea {
+button,
+input,
+textarea,
+select {
   font: inherit;
   color: inherit;
 }
 
-.app {
-  display: flex;
-  flex-direction: row;
-  height: 100vh;
-  overflow: hidden;
+button {
+  cursor: pointer;
 }
 
-/* ── Pane wrappers ─────────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+::placeholder {
+  color: oklch(0.7 0.008 160);
+}
+
+/* --------------------------------------------------------------- shell */
+
+.studio {
+  height: 100dvh;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 10px;
+}
 
 .pane-wrapper {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   overflow: hidden;
-  height: 100vh;
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-panel);
 }
 
-.pane-sidebar  { flex: 0 0 240px; }
-.pane-editor   { flex: 1 1 420px; min-width: 420px; }
-/* The preview pane must be able to shrink below the 8.5in page it contains.
-   `flex: 0 0 auto` plus the default `min-width: auto` pinned it to the page
-   width, so on a narrow window the right edge of the resume was clipped by
-   `.pane-wrapper`'s `overflow: hidden` with no way to scroll to it. Growing
-   also lets the Editor/Preview divider rebalance: once the editor carries an
-   explicit `flex: 0 0 Npx` from a resize drag, this pane absorbs the slack.
-   A resized preview pane gets its own inline `flex: 0 0 Npx`, which outranks
-   this by design. */
-.pane-preview  { flex: 1 1 auto; min-width: 0; }
+/* Default sizing until a divider drag writes an explicit width. The editor's
+   420px floor is mirrored by PANE_MIN_WIDTH_PX in App.tsx; keep them in step. */
+.pane-sidebar {
+  flex: 0 0 250px;
+}
+.pane-editor {
+  flex: 1 1 420px;
+  min-width: 420px;
+}
+.pane-preview {
+  flex: 1.25 1 420px;
+}
+
+.pane-wrapper.is-dragging {
+  z-index: 20;
+  opacity: 0.85;
+}
 
 .pane-wrapper.pane-minimized {
-  flex: 0 0 32px !important;
-  width: 32px;
+  flex: 0 0 36px !important;
+  min-width: 36px;
+  align-items: center;
+  padding-top: 8px;
+  gap: 14px;
 }
 
-/* Pane bar: drag handle + label + minimize button */
+.vertical-label {
+  writing-mode: vertical-rl;
+  font-weight: 550;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
 .pane-bar {
+  container-type: inline-size;
+  height: 44px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 28px;
-  padding: 0 6px;
-  flex-shrink: 0;
-  background: var(--panel);
+  padding: 0 8px 0 6px;
   border-bottom: 1px solid var(--border);
-  user-select: none;
 }
 
-.pane-drag-handle {
-  cursor: grab;
-  color: var(--muted);
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-size: 14px;
-  line-height: 1;
-}
-.pane-drag-handle:hover  { background: var(--panel-2); }
-.pane-drag-handle:active { cursor: grabbing; }
-
-.pane-label {
+.pane-title {
   flex: 1;
-  font-size: 11px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.pane-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pane-name {
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.pane-min-btn { flex-shrink: 0; }
-
-/* Minimized strip: rotate bar 90° so label runs vertically */
-.pane-wrapper.pane-minimized .pane-bar {
-  flex-direction: column-reverse;
-  height: 100%;
-  width: 32px;
-  border-bottom: none;
-  border-right: 1px solid var(--border);
-  padding: 6px 0;
-}
-
-.pane-wrapper.pane-minimized .pane-label {
-  writing-mode: vertical-lr;
-  transform: rotate(180deg);
-  text-overflow: clip;
-  white-space: normal;
-}
-
-/* ── Pane divider ──────────────────────────────────────────────────────── */
-
-/* The resize hit target. It gets its own 6px flex column between two pane
-   wrappers, which is what keeps 1.5 honest: the `⠿` reorder handle lives
-   inside a pane bar, so the two targets are in different boxes and never
-   overlap — a resize drag cannot start a reorder. 6px is wide enough to hit
-   without aiming and narrow enough not to read as a gutter. */
-.pane-divider {
-  /* `0 0`, not `0 1`: a 6px hit target that the flex algorithm is free to
-     shrink is not a 6px hit target. */
-  flex: 0 0 6px;
-  /* Anchors the ::before affordance below. The divider is already stretched
-     to full height by `.app`'s default `align-items: stretch`. */
-  position: relative;
-  cursor: col-resize;
-  /* A gray seam between two white pane bars: the visual separation from the
-     `⠿` glyph a few pixels to its right (1.5). */
-  background: var(--bg);
-  /* Without this a touch drag pans the pane instead of resizing it — the
-     browser claims the gesture for scrolling before `pointermove` fires. */
-  touch-action: none;
-  /* Pointer capture carries the drag well past these 6px, so suppress the
-     text selection that would otherwise sweep across both panes. */
-  user-select: none;
-}
-
-/* The grab affordance, centered in the target and inset below the 28px pane
-   bar so it reads as a pane edge rather than as part of the bar that holds
-   `⠿`. The hit target itself still spans the full pane height. */
-.pane-divider::before {
-  content: "";
-  position: absolute;
-  top: 28px;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  transform: translateX(-50%);
-  border-radius: 1px;
-  background: transparent;
-}
-
-.pane-divider:hover::before,
-.pane-divider:active::before {
-  background: var(--accent);
-}
-
-/* Pane content: fills remaining height */
 .pane-content {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-.pane-content > * {
-  flex: 1;
-  min-height: 0;
-}
-
-/* Sidebar */
-.sidebar {
-  background: var(--panel);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
   overflow: hidden;
 }
 
-.sidebar-header {
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 600;
-  font-size: 13px;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+/* The gutter between pane cards doubles as the resize handle. */
+.pane-divider {
+  flex: 0 0 10px;
+  cursor: col-resize;
+  position: relative;
+  touch-action: none;
+}
+.pane-divider::after {
+  content: "";
+  position: absolute;
+  inset: 8px 4px;
+  border-radius: 2px;
+  background: var(--primary);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.pane-divider:hover::after,
+.pane-divider:active::after {
+  opacity: 0.45;
 }
 
-.sidebar-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px;
+.mobile-tabs {
+  display: none;
 }
 
-.variant-row {
-  display: flex;
-  align-items: center;
-  padding: 6px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 13px;
-  gap: 4px;
-}
-
-.variant-row:hover {
-  background: var(--panel-2);
-}
-
-.variant-row.active {
-  background: var(--accent-bg);
-  color: var(--accent);
-  font-weight: 600;
-}
-
-.variant-row input {
-  flex: 1;
-  border: 1px solid var(--border-2);
-  background: #fff;
-  padding: 2px 4px;
-  border-radius: 4px;
-  font-size: 13px;
-  width: 100%;
-}
-
-.variant-row .variant-name {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px;
-  border-top: 1px solid var(--border);
-}
-
-.sidebar-actions-row {
-  display: flex;
-  gap: 4px;
-}
+/* ------------------------------------------------------------- buttons */
 
 .btn {
-  font-size: 12px;
-  border: 1px solid var(--border-2);
-  background: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid transparent;
   border-radius: 6px;
-  padding: 5px 8px;
-  color: var(--text);
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
-
-.btn:hover {
-  background: var(--panel-2);
+.btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
 }
-
-.btn.primary {
+.btn-md {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12.5px;
+}
+.btn-sm {
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12px;
+}
+.btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+.btn-outline {
+  background: var(--background);
+  border-color: var(--input);
+}
+.btn-outline:hover:not(:disabled),
+.btn-outline[data-state="open"] {
+  background: var(--muted);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.btn-ghost:hover:not(:disabled),
+.btn-ghost[data-state="open"] {
   background: var(--accent);
+  color: var(--foreground);
+}
+.btn-danger {
+  background: var(--destructive);
   color: #fff;
-  border-color: var(--accent);
+}
+.btn-danger:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.btn.text-danger {
+  color: var(--destructive);
 }
 
-.btn.primary:hover {
-  background: #1d4ed8;
-}
-
-.btn.danger {
-  color: var(--danger);
-  border-color: #fecaca;
-}
-
-.btn.danger:hover {
-  background: #fef2f2;
-}
-
-.btn.small {
-  padding: 3px 6px;
-  font-size: 11px;
-}
-
-.btn.ghost {
-  border-color: transparent;
-  background: transparent;
-}
-
-/* "+ Add item" / "+ From bank" row under a section's items, and the picker
-   menu (9.3). Editor chrome only: it lives inside `.pane-editor`, which the
-   `@media print` block already hides outright, so it needs no print entry. */
-.section-add-row {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-  margin-top: 4px;
-}
-
-.bank-picker {
-  position: relative;
-  display: inline-block;
-}
-
-.bank-picker-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 20;
-  min-width: 220px;
-  max-width: 320px;
-  max-height: 240px;
-  overflow-y: auto;
-  margin-top: 2px;
-  padding: 4px;
-  background: var(--panel);
-  border: 1px solid var(--border-2);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-}
-
-.bank-picker-item {
-  display: flex;
+.dashed-button {
   width: 100%;
-  gap: 8px;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 4px 6px;
-  font-size: 12px;
-  text-align: left;
-  color: var(--text);
+  margin-top: 6px;
+  border-style: dashed;
+  color: var(--muted-foreground);
   background: transparent;
+}
+
+.tool-button {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
   border: 0;
-  border-radius: 4px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-foreground);
+  transition: background 0.15s, color 0.15s, opacity 0.15s;
+}
+.tool-button svg {
+  width: 15px;
+  height: 15px;
+}
+.tool-button:hover:not(:disabled),
+.tool-button[data-state="open"] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.tool-button.is-active {
+  color: var(--primary);
+}
+.tool-button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
-.bank-picker-item:hover,
-.bank-picker-item:focus-visible {
-  background: var(--accent-bg);
+.pane-drag {
+  cursor: grab;
+  touch-action: none;
 }
 
-.bank-picker-item.in-use .bank-picker-label {
-  color: var(--muted);
-}
-
-.bank-picker-badge {
-  flex: none;
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.bank-picker-empty {
-  padding: 4px 6px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Editor pane */
-.editor {
-  overflow-y: auto;
-  padding: 16px 18px 32px;
-  background: var(--bg);
-}
-
-.editor h2 {
-  font-size: 13px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-  margin: 18px 0 8px;
-}
-
-.editor h2:first-child {
-  margin-top: 0;
-}
-
-/* Editor pane header: variant name on the left, Collapse all / Expand all on
-   the right (3.2, 3.3). It needs no `@media print` entry of its own (13.5) —
-   it lives inside `.pane-editor`, which that block already hides outright. */
-.editor-toolbar {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
-
-.editor-toolbar .right {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-
-.editor-row {
-  background: var(--panel);
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 6px;
+  background: var(--muted);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
+}
+.segmented button {
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 3px 10px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.segmented button.is-on {
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 600;
+  box-shadow: 0 1px 2px oklch(0.2 0 0 / 8%);
 }
 
-.editor-row.section {
-  padding: 12px;
-}
+/* -------------------------------------------------------------- inputs */
 
-.editor-row.item {
-  background: var(--panel-2);
+.input-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--muted-foreground);
   margin-bottom: 6px;
 }
 
-.editor-row.bullet {
-  background: #fff;
+.name-input,
+.dialog-input {
+  width: 100%;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+}
+.name-input {
+  height: 38px;
+  padding: 8px 10px;
+  font-size: 15px;
+  font-weight: 550;
+}
+.dialog-input {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+textarea.dialog-input {
+  resize: none;
+  line-height: 1.5;
+}
+
+.inline-select {
+  border: 0;
+  background: transparent;
+  border-radius: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.inline-select:hover {
+  background: var(--accent);
+}
+
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.rename-input {
+  width: 100%;
+  border: 1px solid var(--ring);
+  background: var(--background);
+  padding: 8px 9px;
+  font-size: 12.5px;
+  border-radius: 6px;
+}
+
+.field {
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 6px 8px;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
-.editor-row.hidden-node {
-  opacity: 0.5;
+/* Borderless, auto-growing text: the editor reads like the document. */
+.auto-text {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 2px 5px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  transition: background 0.12s;
+}
+.auto-text:hover {
+  background: var(--muted);
+}
+.auto-text:focus {
+  outline: none;
+  background: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
 
-.editor-row.hidden-node .row-title,
-.editor-row.hidden-node textarea,
-.editor-row.hidden-node input {
+/* -------------------------------------------------------------- editor */
+
+.editor-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 18px 28px;
+}
+
+.contact-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 0 6px;
+}
+.contact-title .input-label {
+  margin: 0;
+}
+
+.sortable-row {
+  position: relative;
+  padding-left: 18px;
+  min-width: 0;
+}
+.drag-handle {
+  position: absolute;
+  top: 6px;
+  left: -3px;
+  width: 20px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  opacity: 0;
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.15s;
+}
+.drag-handle svg {
+  width: 14px;
+  height: 14px;
+}
+.sortable-row:hover > .drag-handle,
+.drag-handle:focus-visible {
+  opacity: 0.8;
+}
+.sortable-row.is-dragging {
+  z-index: 30;
+  opacity: 0.9;
+  background: var(--background);
+  box-shadow: var(--shadow-paper);
+  border-radius: 6px;
+}
+
+.hidden-node > :not(.drag-handle) {
+  opacity: 0.45;
+}
+.hidden-node .auto-text {
   text-decoration: line-through;
 }
 
-.row-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+.contact-card {
+  border: 1px solid var(--border);
+  border-radius: 6px;
   margin-bottom: 6px;
 }
-
-.row-toolbar .row-title {
-  flex: 1;
-  font-weight: 600;
-  font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.contact-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 34px;
+  padding: 3px 4px 3px 8px;
 }
-
-/* Green dot on an item linked to the bank (7.8). The state is carried by the
-   element's aria-label/title, never by colour alone. Editor chrome only: it
-   lives inside `.pane-editor`, which the `@media print` block hides outright. */
-.link-dot {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #16a34a;
-}
-
-/* Amber dot on an item detached from the bank (7.9, Req 7.8): green = linked,
-   amber = detached, none = local. Same size as `.link-dot`; the state is carried
-   by aria-label/title, never by colour alone. Editor chrome only: hidden at
-   print with the rest of `.pane-editor`. */
-.detach-dot {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #d97706;
-}
-
-/* "Bank entry missing" tag on an orphaned item (7.9). Text label, so the
-   state is not colour-only. Editor chrome only. */
-.orphan-tag {
-  flex-shrink: 0;
-  font-size: 11px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 999px;
-  color: #b91c1c;
-  background: #fee2e2;
-  border: 1px solid #fca5a5;
-}
-
-.drag-handle {
-  cursor: grab;
-  color: var(--muted);
-  padding: 2px 4px;
-  border-radius: 4px;
-  user-select: none;
-  font-size: 14px;
-  line-height: 1;
-}
-
-.drag-handle:hover {
-  background: var(--panel-2);
-}
-
-.drag-handle:active {
-  cursor: grabbing;
-}
-
-input.row-input, textarea.row-input {
-  width: 100%;
-  border: 1px solid var(--border);
-  background: #fff;
-  border-radius: 6px;
-  padding: 5px 8px;
-  font-size: 13px;
-  font-family: inherit;
-}
-
-textarea.row-input {
-  resize: vertical;
-  min-height: 32px;
-  line-height: 1.4;
-}
-
-.field-grid {
+.contact-icon {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  color: var(--muted-foreground);
+  flex-shrink: 0;
 }
-
-.field-grid .full {
-  grid-column: 1 / -1;
+.contact-icon svg {
+  width: 13px;
+  height: 13px;
 }
-
-.field-label {
-  font-size: 11px;
-  color: var(--muted);
-  margin: 4px 0 2px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.bullets-list {
-  margin: 6px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.bullet-text {
-  flex: 1;
+.contact-url {
+  display: block;
+  width: calc(100% - 16px);
+  margin: 0 8px 8px;
+  padding: 5px 8px;
   border: 1px solid var(--border);
-  background: #fff;
-  border-radius: 6px;
-  padding: 4px 6px;
-  font-size: 13px;
-  /* Height is driven by AutoTextarea (grows to fit content), so the manual
-     resize handle is gone and the box never shows an inner scrollbar. */
-  resize: none;
-  overflow: hidden;
-  min-height: 28px;
-  font-family: inherit;
-  line-height: 1.4;
+  border-radius: 4px;
+  background: var(--muted);
+  font-size: 11.5px;
 }
 
-.add-row {
-  display: flex;
-  gap: 6px;
-  margin-top: 6px;
+.body-divider {
+  border-top: 1px solid var(--border);
+  margin: 20px 0 14px;
 }
 
-.add-section-menu {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-  padding: 10px 12px;
-  background: var(--panel);
-  border: 1px dashed var(--border-2);
-  border-radius: 8px;
+.section-row {
+  margin-bottom: 18px;
 }
-
-/* Preview pane */
-.preview {
-  /* Both axes, not just vertical: at 100% zoom in a narrow pane the page
-     overflows horizontally too, and that has to be scrollable rather than
-     clipped (requirement 2.3). */
-  overflow: auto;
-  background: var(--bg);
-  padding: 16px;
-  border-left: 1px solid var(--border);
-}
-
-.preview-toolbar {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.preview-toolbar .right {
-  margin-left: auto;
-  display: flex;
-  gap: 6px;
-}
-
-/* Page-fit badge (4.2, 4.3, 4.5). Lives in the unscaled toolbar so it stays
-   readable at any zoom, and inherits the toolbar's print-hiding (4.6). */
-.page-fit-badge {
-  display: inline-flex;
-  gap: 6px;
-  align-items: baseline;
-  padding: 3px 8px;
-  border: 1px solid var(--border-2);
-  border-radius: 999px;
-  background: var(--panel);
-  font-size: 12px;
-  color: var(--text);
-}
-
-.page-fit-badge.fits strong {
-  color: #15803d;
-}
-
-.page-fit-badge.over {
-  border-color: var(--danger);
-}
-
-.page-fit-badge.over strong {
-  color: var(--danger);
-}
-
-.page-fit-note {
-  color: var(--muted);
-  font-size: 11px;
-}
-
-/* Toolbar label + select pairs: the font picker and the zoom picker (2.2). */
-.font-toggle,
-.zoom-toggle {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* Account cluster in the preview toolbar (design §5 "Account control"):
-   sign-in / email + sign-out / the sync-status chip, or the Local_Only_Mode
-   indicator. Lives inside `.preview-toolbar`, which `@media print` hides
-   outright, so it needs no print entry of its own. */
-.account-control {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-/* Local_Only_Mode indicator (Req 8.3): a muted, non-interactive label. */
-.account-unconfigured {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-/* The signed-in user's email (Req 2.5). Capped so a long address can't push
-   the toolbar controls off-screen. */
-.account-email {
-  font-size: 12px;
-  color: var(--muted);
-  max-width: 180px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Sync-status chip (Req 9.5): synced / pending / failed. `failed` renders as a
-   button (clickable to retry); the others as a plain indicator. The button
-   reset keeps it visually identical to the span variants. */
-.sync-chip {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border-2);
-  background: var(--panel);
-  color: var(--muted);
-  line-height: 1.6;
-}
-
-.sync-chip-synced {
-  color: #15803d;
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-}
-
-.sync-chip-pending {
-  color: var(--muted);
-}
-
-button.sync-chip-failed {
-  color: var(--danger);
-  border-color: #fecaca;
-  background: #fef2f2;
-  cursor: pointer;
-}
-
-button.sync-chip-failed:hover {
-  background: #fee2e2;
-}
-
-/* Preview scaler (2.3). A transform is a paint-time operation, so the two
-   wrappers split the job: `.page-scaler` owns the box the scaled page occupies
-   in flow, `.page-scaled` owns the transform. `.page` is untouched — it keeps
-   its literal 8.5in x 11in so the printed page is unaffected. */
-.page-scaler {
-  /* Centering is deliberately the unsafe kind. `transform-origin: top center`
-     scales `.page-scaled` around the middle of its *pre-transform* box, so that
-     box has to sit centered in the pane before the transform or the fitted page
-     lands off-center with dead space down one side. `margin: 0 auto` and
-     `justify-content: safe center` both collapse to start alignment exactly
-     when the pre-transform page is wider than the pane — which is every fit
-     scale below 1, i.e. the case this exists for. */
-  display: flex;
-  /* `ResumePreview` overrides this inline with `flex-start` whenever the scaled
-     page is wider than the pane, because centered overflow puts the page's left
-     edge where scrolling cannot reach it (2.3). See the comment there. */
-  justify-content: center;
-  /* Not `stretch`: 2.4 writes a scaled height here, and stretching would
-     resize `.page-scaled` to it for no gain. */
-  align-items: flex-start;
-  /* `height` is written inline by `ResumePreview` (2.4): the page's laid-out
-     height x the scale, because the transform leaves the pre-transform box in
-     flow. It stays `auto` until the first measurement, which is correct at
-     scale 1. 2.6's print reset uses `!important`, which outranks the inline
-     value. */
-}
-
-.page-scaled {
-  /* Wrap `.page` tightly, neither growing nor shrinking, so 4.5's
-     `.page-overflow-rule` spans exactly the page width when it anchors here. */
-  flex: 0 0 auto;
-  /* Belt and braces for 4.5: the non-`none` transform below already makes this
-     a containing block for absolutely positioned children, but the rule would
-     silently escape to the viewport if the transform were ever refactored away
-     (design §4.6). */
-  position: relative;
-  transform-origin: top center;
-  /* `transform: scale(s)` is written inline from `computeScale`. 2.6's print
-     reset uses `!important`, which outranks the inline value. */
-}
-
-/* Page-break guide (4.3, 4.4). Rendered by `ResumePreview` only while the page
-   overflows, as a sibling of `.page` inside `.page-scaled` so it scales with the
-   page and is never seen by the content measurement. `top` is written inline
-   (1008px, derived from the previewScale constants). It sits over the page, so
-   it must not eat clicks. Hidden at print by the `@media print` block below. */
-.page-overflow-rule {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 0;
-  border-top: 2px dashed #dc2626;
-  pointer-events: none;
-}
-
-/* Toasts */
-.toasts {
-  position: fixed;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  z-index: 1000;
-}
-
-.toast {
-  background: #18181b;
-  color: #fff;
-  padding: 8px 12px;
-  border-radius: 8px;
+.section-header {
   display: flex;
   align-items: center;
-  gap: 12px;
-  font-size: 13px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
-}
-
-.toast .undo {
-  background: transparent;
-  color: #93c5fd;
-  border: none;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0;
-}
-
-/* Modal (Conflict_Prompt) */
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.4);
-}
-
-.modal {
-  width: 100%;
-  max-width: 440px;
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 20px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
-}
-
-.modal-title {
-  margin: 0 0 8px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.modal-body {
-  margin: 0 0 8px;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--text);
-}
-
-.modal-meta {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
-/* Header editor block */
-.header-editor {
-  background: var(--panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  margin-bottom: 8px;
-}
-
-.links-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.link-row {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-}
-
-/* Print: hide everything except .page */
-@media print {
-  body, html, #root {
-    background: #fff;
-  }
-  .app {
-    display: block;
-    height: auto;
-  }
-  /* `.pane-divider` is pane chrome, not content: it must leave no 6px gutter
-     in the printed page. */
-  .pane-bar, .pane-divider, .pane-sidebar, .pane-editor, .preview-toolbar, .toasts {
-    display: none !important;
-  }
-  .pane-wrapper, .pane-content {
-    height: auto;
-    overflow: visible;
-  }
-  .preview {
-    overflow: visible;
-    padding: 0;
-    border: none;
-  }
-  /* The two scaler wrappers are screen-only chrome (2.6, design §5.2). They
-     cannot be hidden — `.page` is inside them — so they are reset to a
-     pass-through box instead. Both properties they carry are written *inline*
-     by `ResumePreview`, so `!important` is what it takes to outrank them.
-
-     `height`: 2.4 writes the post-transform height here to fix the pane's
-     scroll extent. With no transform that number is a short box that would clip
-     the page, and the print flow has no scroll extent to fix.
-
-     `display`: `flex` exists only for the screen centering, which is pointless
-     at print — the page is laid out at its literal 8.5in inside an 8.5in sheet,
-     so there is no slack to center in. Going back to `block` also keeps `.page`
-     an ordinary block rather than a flex item, which is the better-supported
-     path if the content ever fragments across pages. It makes the inline
-     `justify-content` inert, so that needs no reset of its own. */
-  .page-scaler {
-    display: block;
-    height: auto !important;
-  }
-  /* Print at full size regardless of the on-screen zoom (2.6). */
-  .page-scaled {
-    transform: none !important;
-  }
-  /* The break guide is screen-only (4.6). */
-  .page-overflow-rule {
-    display: none !important;
-  }
-}
-
-/* Variants ⇄ Bank switcher in the sidebar header (design §4.5). */
-.sidebar-mode {
-  font-size: 13px;
-  font-weight: 600;
-  border: 1px solid var(--border-2);
-  background: #fff;
-  border-radius: 6px;
-  padding: 3px 6px;
-  color: var(--text);
-}
-
-/* Bank panel (design §4.5). Lives inside `.sidebar`, which is already hidden at
-   print via `.pane-sidebar`, so it needs no print rules. */
-.bank-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.bank-panel-bar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
+  gap: 2px;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--border);
 }
-
-.bank-panel-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 6px;
+.section-header .auto-text {
+  font-size: 13.5px;
+  font-weight: 650;
 }
 
-.bank-empty {
-  padding: 6px;
-  font-size: 12px;
-  color: var(--muted);
+.node-count {
+  flex-shrink: 0;
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  border-radius: 4px;
+  padding: 1px 6px;
 }
 
-.bank-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.item-block {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  margin: 0 0 8px;
+  padding: 6px 6px 4px;
+  background: var(--background);
+  transition: border-color 0.15s;
+}
+.item-block:hover,
+.item-block:focus-within {
+  border-color: var(--border-strong);
+}
+/* A thin edge in the badge colour, so link state reads at a glance. */
+[data-link-state="linked"] > .item-block {
+  box-shadow: inset 2px 0 0 var(--success);
+}
+[data-link-state="detached"] > .item-block {
+  box-shadow: inset 2px 0 0 var(--warning);
 }
 
-.bank-entry {
-  width: 100%;
-  border: 0;
-  background: transparent;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-}
-
-.bank-entry.active {
-  background: var(--accent-bg);
-}
-
-/* The sidebar is narrow: stack the 2-col field grid into one column. */
-.bank-editor {
-  margin: 4px 0 8px;
-}
-
-.bank-editor .field-grid {
-  grid-template-columns: 1fr;
-}
-
-.bank-panel-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-.bank-panel-bar-actions {
+.item-title-row {
   display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-/* Guided bank importer (10.3): empty-bank bootstrap and the panel-bar run. All
-   editor chrome inside `.pane-sidebar`, which `@media print` hides, so no print
-   rules are needed. */
-.bank-importer {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 2px;
-}
-
-.bank-importer-intro {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.bank-importer-step {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.bank-importer-sections,
-.bank-importer-preview {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
 }
-
-.bank-importer-section {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.item-heading {
+  font-weight: 650;
   font-size: 13px;
-  cursor: pointer;
 }
-
-.bank-importer-section.muted {
-  color: var(--muted);
-  cursor: default;
+.item-body {
+  padding-left: 28px;
 }
-
-.bank-importer-section-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bank-importer-section-count {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.bank-importer-preview li {
+.item-meta {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 13px;
-  padding: 2px 4px;
-  border-radius: 4px;
-  background: var(--border, #f1f1f1);
-}
-
-.bank-importer-preview-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bank-importer-preview-kind {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.bank-importer-actions {
-  display: flex;
-  justify-content: flex-end;
   gap: 6px;
 }
-
-/* "N hidden in this variant" list under a linked item's bullets (8.3). Editor
-   chrome only: it lives inside `.pane-editor`, which the `@media print` block
-   hides outright, so it needs no print entry. */
-.hidden-bullets {
-  margin-top: 6px;
+.item-meta .auto-text {
   font-size: 12px;
-  color: var(--muted);
+  color: var(--muted-foreground);
+}
+.item-meta .item-date {
+  flex: 0 0 38%;
+  max-width: 170px;
+  text-align: right;
 }
 
+.bank-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--success);
+  background: var(--success-soft);
+}
+.bank-badge svg {
+  width: 11px;
+  height: 11px;
+}
+button.bank-badge:hover {
+  filter: brightness(0.96);
+}
+.bank-badge.detached {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.bank-badge.missing {
+  color: var(--destructive);
+  background: var(--destructive-soft);
+}
+
+.bullet-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.bullet-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+.bullet-sortable > .drag-handle {
+  top: 2px;
+}
+.bullet-dot {
+  flex-shrink: 0;
+  width: 4px;
+  height: 4px;
+  margin: 11px 2px 0 0;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+}
+.bullet-row .auto-text {
+  line-height: 1.6;
+}
+.row-actions {
+  display: flex;
+  flex-shrink: 0;
+}
+/* Bullet actions appear on hover or focus, so a long list doesn't turn into
+   a column of icons. Touch screens always show them (no hover). */
+.bullet-row .row-actions {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.bullet-sortable:hover .row-actions,
+.bullet-sortable:focus-within .row-actions,
+.bullet-row .row-actions:has([data-state="open"]) {
+  opacity: 1;
+}
+@media (hover: none) {
+  .bullet-row .row-actions,
+  .drag-handle {
+    opacity: 0.8;
+  }
+}
+
+.add-bullet {
+  margin: 2px 0 2px -4px;
+}
+.section-add-row {
+  display: flex;
+  gap: 2px;
+  padding-left: 14px;
+}
+.add-section {
+  width: 100%;
+  border-style: dashed;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+
+.hidden-bullets {
+  margin: 4px 0 2px;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
 .hidden-bullets summary {
   cursor: pointer;
+  padding: 2px 4px;
 }
-
+.hidden-bullets ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0 0 0 12px;
+}
+.hidden-bullets li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .hidden-bullet-text {
   flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-decoration: line-through;
+}
+
+.editor-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.editor-footer > span,
+.footer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.editor-footer svg {
+  width: 13px;
+  height: 13px;
+}
+.footer-link {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.footer-link:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* ------------------------------------------------------------- sidebar */
+
+.sidebar-content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 10px 10px;
+}
+.sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 4px 8px 6px;
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.sidebar-heading .inline-select {
+  margin-left: -6px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.sidebar-empty {
+  margin: 4px 6px 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.variant-row {
+  position: relative;
+  margin-bottom: 3px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+.variant-row:hover {
+  background: var(--muted);
+}
+.variant-row.active {
+  background: var(--success-soft);
+  border-color: color-mix(in oklch, var(--primary) 18%, transparent);
+}
+.variant-select {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 34px 8px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+}
+.variant-select > svg {
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  flex-shrink: 0;
+  color: var(--muted-foreground);
+}
+.variant-row.active .variant-select > svg {
+  color: var(--primary);
+}
+.variant-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.variant-label {
+  font-size: 12.5px;
+  font-weight: 550;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.variant-meta {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+}
+.variant-menu {
+  position: absolute;
+  top: 7px;
+  right: 5px;
+}
+.variant-row:not(:hover):not(.active):not(:focus-within) .variant-menu:not([data-state="open"]) {
+  opacity: 0;
+}
+
+.sidebar-bottom {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px;
+  border-top: 1px solid var(--border);
+}
+.sidebar-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  text-align: left;
+}
+.sidebar-action svg {
+  width: 14px;
+  height: 14px;
+}
+.sidebar-action:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--foreground);
+}
+.sidebar-action:disabled {
+  opacity: 0.5;
+}
+
+.account-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 0;
+}
+.sidebar-action + .account-control,
+.sidebar-action ~ .account-control {
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.account-unconfigured {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.account-unconfigured svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+.account-signin {
+  width: 100%;
+}
+.account-avatar {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--success-soft);
+  color: var(--primary);
+  font-weight: 650;
+  font-size: 12px;
+}
+.account-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.account-email {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10.5px;
+  color: var(--muted-foreground);
+  text-align: left;
+}
+.sync-chip svg {
+  width: 11px;
+  height: 11px;
+}
+.sync-chip-synced {
+  color: var(--success);
+}
+.sync-chip-failed {
+  color: var(--destructive);
+}
+.sync-chip-failed:hover {
+  text-decoration: underline;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 8px;
+  text-align: center;
+  color: var(--muted-foreground);
+}
+.empty-state > svg {
+  width: 28px;
+  height: 28px;
+  color: var(--primary);
+}
+.empty-state h3 {
+  margin: 4px 0 0;
   font-size: 13px;
-  color: var(--text, inherit);
+  font-weight: 600;
+  color: var(--foreground);
+}
+.empty-state p {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+/* ---------------------------------------------------------------- bank */
+
+.bank-card {
+  margin-bottom: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  transition: border-color 0.15s;
+}
+.bank-card:hover {
+  border-color: var(--border-strong);
+}
+.bank-card-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.bank-card-open {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bank-card-open:hover {
+  text-decoration: underline;
+}
+.bank-card-sub {
+  margin: 2px 0 6px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.bank-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.bank-card-footer > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.bank-card-footer > span svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bank-bullets {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bank-bullets li {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.importer-list,
+.importer-preview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.importer-list li + li,
+.importer-preview li + li {
+  border-top: 1px solid var(--border);
+}
+.importer-list label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.importer-list label.is-muted {
+  opacity: 0.5;
+  cursor: default;
+}
+.importer-title {
+  flex: 1;
+}
+.importer-preview {
+  max-height: 200px;
+  overflow-y: auto;
+}
+.importer-preview li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.importer-kind {
+  color: var(--muted-foreground);
+  text-transform: capitalize;
+}
+
+.error-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--destructive);
+}
+
+/* ------------------------------------------------------------- preview */
+
+.preview-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+
+/* Both axes: at 100% zoom in a narrow pane the page overflows horizontally
+   too, and that has to scroll rather than clip (2.3). */
+.preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+}
+
+@media screen {
+  .preview .page {
+    box-shadow: var(--shadow-paper);
+  }
+}
+
+.preview-bottom {
+  flex-shrink: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 8px;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+
+.fit-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--success);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fit-badge svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.fit-badge.warning {
+  color: var(--warning);
+}
+
+@container (max-width: 520px) {
+  .hide-narrow {
+    display: none;
+  }
+}
+@container (max-width: 400px) {
+  .fit-badge {
+    display: none;
+  }
+}
+
+.page-scaler {
+  /* Centering is deliberately the unsafe kind. `transform-origin: top center`
+     scales `.page-scaled` around the middle of its pre-transform box, so that
+     box has to sit centered before the transform or the fitted page lands
+     off-center. `ResumePreview` overrides this inline with `flex-start`
+     whenever the scaled page is wider than the pane (2.3). */
+  display: flex;
+  justify-content: center;
+  /* Not `stretch`: 2.4 writes a scaled height here inline. */
+  align-items: flex-start;
+}
+
+.page-scaled {
+  /* Wrap `.page` tightly so `.page-overflow-rule` spans exactly its width. */
+  flex: 0 0 auto;
+  /* The transform already makes this a containing block for the overflow
+     rule; `relative` keeps it one if the transform is ever refactored away. */
+  position: relative;
+  transform-origin: top center;
+}
+
+/* The one-page break guide. Must not eat clicks. Screen-only. */
+.page-overflow-rule {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 0;
+  border-top: 2px dashed var(--destructive);
+  pointer-events: none;
+}
+
+/* --------------------------------------------------------- menus, modals */
+
+.menu {
+  z-index: 80;
+  min-width: 190px;
+  max-width: 300px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  animation: pop-in 0.12s ease-out;
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  outline: none;
+  cursor: pointer;
+  user-select: none;
+}
+.menu-item > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-item svg,
+.menu-icon-spacer {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--muted-foreground);
+}
+.menu-item[data-highlighted] {
+  background: var(--accent);
+}
+.menu-item[data-disabled] {
+  opacity: 0.45;
+  cursor: default;
+}
+.menu-item.is-danger,
+.menu-item.is-danger svg {
+  color: var(--destructive);
+}
+.menu-separator {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--border);
+}
+.menu-label {
+  padding: 6px 8px 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.menu-empty {
+  padding: 6px 8px 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: oklch(0.2 0.01 160 / 35%);
+  animation: fade-in 0.15s ease-out;
+}
+.modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 61;
+  transform: translate(-50%, -50%);
+  width: min(440px, calc(100vw - 32px));
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 22px;
+  border-radius: 12px;
+  background: var(--background);
+  box-shadow: var(--shadow-pop);
+  animation: modal-in 0.16s ease-out;
+}
+.modal-wide {
+  width: min(600px, calc(100vw - 32px));
+}
+.modal-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+.modal-description {
+  margin: 6px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.modal-body {
+  margin-top: 16px;
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.modal-body .modal-footer {
+  margin-top: 16px;
+}
+.modal-footer-spacer {
+  flex: 1;
+}
+.modal-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.help-heading {
+  margin: 18px 0 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.help-heading:first-child {
+  margin-top: 0;
+}
+.help-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.help-table th {
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  padding: 0 8px 6px 0;
+}
+.help-table td {
+  padding: 7px 8px 7px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: baseline;
+}
+.help-sample {
+  font-family: "Latin Modern Roman", Georgia, serif;
+  font-size: 14px;
+}
+.help-sample a {
+  color: inherit;
+}
+.help-note {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+code {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--muted);
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 0;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border);
+}
+kbd {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--muted);
+}
+
+/* -------------------------------------------------------------- toasts */
+
+.toasts {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 260px;
+  max-width: 400px;
+  padding: 10px 8px 10px 14px;
+  border-radius: 8px;
+  background: var(--background);
+  box-shadow: var(--shadow-pop);
+  font-size: 12.5px;
+  animation: pop-in 0.15s ease-out;
+}
+.toast-message {
+  flex: 1;
+  line-height: 1.45;
+}
+.toast-action {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+.toast-close {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.toast-close:hover {
+  background: var(--accent);
+}
+.toast-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* ---------------------------------------------------------- animations */
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -48%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* -------------------------------------------------------- narrow screens */
+
+/* `screen` matters: a printed Letter sheet is ~816px wide, so an unqualified
+   max-width query would apply at print and could hide the preview pane. */
+@media screen and (max-width: 1100px) {
+  .mobile-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 10px 10px 0;
+  }
+  .mobile-tabs button {
+    flex: 1;
+    padding: 7px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    font-size: 12.5px;
+    color: var(--muted-foreground);
+  }
+  .mobile-tabs button.is-on {
+    background: var(--background);
+    color: var(--foreground);
+    font-weight: 600;
+    box-shadow: var(--shadow-panel);
+  }
+  .pane-wrapper,
+  .pane-editor {
+    flex: 1 1 auto !important;
+    min-width: 0;
+  }
+  .pane-wrapper.mobile-hidden,
+  .pane-divider,
+  .pane-drag,
+  .pane-min-btn {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------- print */
+
+/* Everything above is chrome. At print only `.page` remains, laid out at its
+   literal 8.5in. Every new wrapper around the page must be reset here. */
+@media print {
+  html,
+  body,
+  #root {
+    height: auto;
+    background: #fff;
+  }
+  .studio,
+  .workspace,
+  .pane-wrapper,
+  .pane-content,
+  .preview-pane,
+  .preview {
+    display: block;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #fff;
+  }
+  .mobile-tabs,
+  .pane-bar,
+  .pane-divider,
+  .pane-sidebar,
+  .pane-editor,
+  .preview-bottom,
+  .toasts,
+  .modal-overlay,
+  .modal,
+  .menu {
+    display: none !important;
+  }
+  /* The two scaler wrappers carry inline `height`/`transform` from
+     ResumePreview, so `!important` is what outranks them. `display: block`
+     drops the screen-only centering; the page prints at its literal width. */
+  .page-scaler {
+    display: block;
+    height: auto !important;
+  }
+  .page-scaled {
+    transform: none !important;
+  }
+  .page-overflow-rule {
+    display: none !important;
+  }
 }
